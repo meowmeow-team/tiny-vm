@@ -305,7 +305,9 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
 
             auto temp = std::make_unique<AST::FuncCallDecl>();
             temp->ref_idx = t_idx;
+
             parse_func_args(idx, *temp);
+            idx--;
 
             fuck = std::move(temp);
         } else {
@@ -502,20 +504,27 @@ void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
                         token.get_pos().row, token.get_pos().column);
                 idx++;
 
-                const auto& semicolon = source_manager.get(idx++);
-                if (semicolon.get_lexeme() != ";")
-                    throw vm::syntax_error("expected semicolon",
-                                           semicolon.get_pos().row,
-                                           semicolon.get_pos().column);
-
+                check_semicolon(idx++);
                 decl.kids.push_back(std::move(arg));
                 return;
             }
         } else {
-            if (type != TokenType::IDENTIFIER)
+            if (type != TokenType::IDENTIFIER) {
+                if (token.get_lexeme() == ")") {
+                    if (idx + 1 >= source_manager.size())
+                        throw vm::syntax_error("unexpected eof",
+                                               token.get_pos().row,
+                                               token.get_pos().column);
+                    idx++;
+
+                    check_semicolon(idx++);
+                    return;
+                }
+
                 throw vm::syntax_error(
                     "expected indentifier in func parsing args",
                     token.get_pos().row, token.get_pos().column);
+            }
 
             arg = std::make_unique<AST::ArgDecl>();
             arg->ref_idx = idx;
@@ -527,6 +536,13 @@ void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
 
     throw vm::syntax_error("unexpected end of file while parsing func args", 0,
                            0);
+}
+
+void Parser::check_semicolon(uint32_t idx) {
+    const auto& r = source_manager.get(idx);
+    if (r.get_lexeme() != ";")
+        throw vm::syntax_error("expected semicolon", r.get_pos().row,
+                               r.get_pos().column);
 }
 
 void Parser::check_eof(uint32_t idx) {

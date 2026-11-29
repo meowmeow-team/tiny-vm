@@ -49,6 +49,10 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
             continue;
         }
 
+        if (kid->type == AST::NodeType::FUNC_CALL_DECL) {
+            continue;
+        }
+
         if (kid->type == AST::NodeType::RET_STMT) {
             throw vm::semantic_error("return operation outside the function");
         }
@@ -98,6 +102,8 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
                                     lc_sym);
                 break;
             case AST::FUNC_CALL_DECL:
+                process_func_call(static_cast<AST::FuncCallDecl*>(kid.get()),
+                                  lc_sym);
                 break;
             case AST::RET_STMT:
                 process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), lc_sym);
@@ -202,6 +208,23 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
         default:
             throw vm::semantic_error(
                 "failed to process expression: unknown node type");
+    }
+}
+
+void Analyzer::process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym) {
+    const auto& name = source_manager.get(decl->ref_idx);
+
+    const auto func = find_func_meta(name.get_lexeme());
+    if (func.pars.size() != decl->kids.size())
+        throw vm::semantic_error(
+            "failed to process func call: wrong amount of args");
+
+    for (size_t i = 0; i < func.pars.size(); i++) {
+        const auto& var_name = source_manager.get(decl->kids[i]->ref_idx);
+        auto        type = find_ref_meta(var_name, lc_sym);
+        if (type != func.pars[i])
+            throw vm::semantic_error(
+                "failed to process func call: arg doesnt suit with func decl");
     }
 }
 

@@ -32,6 +32,7 @@ class Analyzer {
     void process_expression(AST::Node* node, SymHandler& lc_sym,
                             semantic::Type type);
 
+    void process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym);
     void process_ret_stmt(AST::RetStmt* stmt, SymHandler& table);
 
     void                  remb_funcs(AST::UnitDecl* unit);
