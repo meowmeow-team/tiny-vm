@@ -30,12 +30,12 @@ class Analyzer {
     void process_ref_var_decl(AST::RefVarDecl* decl, SymHandler& lc_sym);
     void process_assign_decl(AST::AssignStmt* stmt, SymHandler& lc_sym);
     void process_expression(AST::Node* node, SymHandler& lc_sym,
-                            SymbolTable::Type type);
+                            semantic::Type type);
 
-    void process_ret_stmt(AST::RetStmt* stmt, SymbolTable& table);
+    void process_ret_stmt(AST::RetStmt* stmt, SymHandler& table);
 
-    void                     remb_funcs(AST::UnitDecl* unit);
-    const SymbolTable::Meta& find_ref_meta(const Token& name,
-                                           SymbolTable& table) const;
-    const SymbolTable::Meta& find_func_meta(const std::string& name) const;
+    void                  remb_funcs(AST::UnitDecl* unit);
+    const semantic::Type  find_ref_meta(const Token& name,
+                                        SymHandler&  sym) const;
+    const semantic::Func& find_func_meta(const std::string& name) const;
 };
