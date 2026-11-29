@@ -41,6 +41,8 @@ FunctionDecl::FunctionDecl() : Node(FUNC_DECL), ref_type(0) {}
 
 ParamDecl::ParamDecl() : Node(PARAM_DECL), ref_type(0) {}
 
+ArgDecl::ArgDecl() : Node(ARG_DECL) {}
+
 CompoundStmt::CompoundStmt() : Node(COMPOUND_STMT) {}
 
 AssignStmt::AssignStmt() : Node(ASSIGN_STMT) {}

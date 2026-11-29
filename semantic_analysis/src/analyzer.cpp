@@ -37,13 +37,13 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
 
         if (kid->type == AST::NodeType::VARIABLE_DECL) {
             process_var_decl(static_cast<AST::VariableDecl*>(kid.get()),
-                             global_st);
+                             gl_sym);
             continue;
         }
 
         if (kid->type == AST::NodeType::ASSIGN_STMT) {
             process_assign_decl(static_cast<AST::AssignStmt*>(kid.get()),
-                                global_st);
+                                gl_sym);
             continue;
         }
 
@@ -62,12 +62,12 @@ void Analyzer::process_func(AST::FunctionDecl* func) {
         if (!kid)
             throw vm::semantic_error("failed to process func: kid is nullptr");
         if (kid->type == AST::NodeType::PARAM_DECL) {
-            process_param(static_cast<AST::ParamDecl*>(kid.get()), local);
+            process_param(static_cast<AST::ParamDecl*>(kid.get()), lc_sym);
             continue;
         }
 
         if (kid->type == AST::NodeType::COMPOUND_STMT) {
-            process_body(static_cast<AST::CompoundStmt*>(kid.get()), local);
+            process_body(static_cast<AST::CompoundStmt*>(kid.get()), lc_sym);
             break;
         }
 
@@ -75,7 +75,7 @@ void Analyzer::process_func(AST::FunctionDecl* func) {
     }
 }
 
-void Analyzer::process_param(AST::ParamDecl* param, SymbolTable& table) {
+void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& name = source_manager.get(param->ref_idx);
     const auto& type = source_manager.get(param->ref_type);
 

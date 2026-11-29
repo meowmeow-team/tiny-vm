@@ -12,17 +12,18 @@ enum NodeType {
     UNIT_DECL,
     FUNC_DECL,
     PARAM_DECL,
-    COMPOUND_STMT,
-    ASSIGN_STMT,  // 5
+    ARG_DECL,
+    COMPOUND_STMT,  // 5
+    ASSIGN_STMT,
     VARIABLE_DECL,
     REF_VAR_DECL,
     INT_LITERAL_DECL,
-    FUNC_CALL_DECL,
-    BINARY_OPERATION,  // 10
+    FUNC_CALL_DECL,  // 10
+    BINARY_OPERATION,
     IF_STMT,
     WHILE_STMT,
     FOR_STMT,
-    RET_STMT,  // 14
+    RET_STMT,  // 15
 };
 
 struct Node {
@@ -72,6 +73,11 @@ struct ParamDecl : public Node {
     uint32_t ref_type;
 };
 
+// arg means param in a function calling
+struct ArgDecl : public Node {
+    ArgDecl();
+};
+
 // body of the fucntion, like  { ... }
 struct CompoundStmt : public Node {
     CompoundStmt();
@@ -102,7 +108,7 @@ struct IntLiteralDecl : public Node {
 
 // function calling
 // example: larp();
-// should be able to contain kids like func pars
+// should be able to contain kids like func pars (args)
 struct FuncCallDecl : public Node {
     FuncCallDecl();
 };

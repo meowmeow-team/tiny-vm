@@ -300,9 +300,14 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
     auto        type = token.get_type();
     if (type == TokenType::IDENTIFIER) {
         if (check_func_decl(idx)) {
+            auto t_idx = idx;
             idx += 2;
-            fuck = std::make_unique<AST::FuncCallDecl>();
-            parse_func_params(idx, fuck->kids);
+
+            auto temp = std::make_unique<AST::FuncCallDecl>();
+            temp->ref_idx = t_idx;
+            parse_func_args(idx, *temp);
+
+            fuck = std::move(temp);
         } else {
             fuck = std::make_unique<AST::RefVarDecl>();
             fuck->ref_idx = idx++;
@@ -460,16 +465,68 @@ void Parser::parse_func_call(uint32_t& idx, AST::CompoundStmt& cstmt) {
     auto call = std::make_unique<AST::FuncCallDecl>();
     call->ref_idx = idx++;
 
-    parse_func_params(idx, call->kids);
-
-    check_eof(idx);
-
-    const auto& semicolon = source_manager.get(idx++);
-    if (semicolon.get_lexeme() != ";")
-        throw vm::syntax_error("expected semicolon", semicolon.get_pos().row,
-                               semicolon.get_pos().column);
+    parse_func_args(idx, *call);
 
     cstmt.kids.push_back(std::move(call));
+}
+
+// example ||func(||a, b, c); a, b, c); <- we are parsing it here
+// for this functin, idx must be on next token after (
+void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
+    bool has_idn = false;
+
+    std::unique_ptr<AST::ArgDecl> arg = nullptr;
+
+    while (idx < source_manager.size()) {
+        const auto& token = source_manager.get(idx);
+        auto        type = token.get_type();
+
+        if (has_idn) {
+            if (type != TokenType::SYMBOL)
+                throw vm::syntax_error(
+                    "expected the symbol after identifier in func arg parsing",
+                    token.get_pos().row, token.get_pos().column);
+
+            if (token.get_lexeme() == ",") {
+                decl.kids.push_back(std::move(arg));
+
+                has_idn = false;
+                idx++;
+                continue;
+            }
+
+            if (token.get_lexeme() == ")") {
+                if (idx + 1 >= source_manager.size())
+                    throw vm::syntax_error(
+                        "unexpected eof while parsing func args",
+                        token.get_pos().row, token.get_pos().column);
+                idx++;
+
+                const auto& semicolon = source_manager.get(idx++);
+                if (semicolon.get_lexeme() != ";")
+                    throw vm::syntax_error("expected semicolon",
+                                           semicolon.get_pos().row,
+                                           semicolon.get_pos().column);
+
+                decl.kids.push_back(std::move(arg));
+                return;
+            }
+        } else {
+            if (type != TokenType::IDENTIFIER)
+                throw vm::syntax_error(
+                    "expected indentifier in func parsing args",
+                    token.get_pos().row, token.get_pos().column);
+
+            arg = std::make_unique<AST::ArgDecl>();
+            arg->ref_idx = idx;
+
+            has_idn = true;
+            idx++;
+        }
+    }
+
+    throw vm::syntax_error("unexpected end of file while parsing func args", 0,
+                           0);
 }
 
 void Parser::check_eof(uint32_t idx) {
