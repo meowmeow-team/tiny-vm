@@ -17,11 +17,12 @@ enum NodeType {
     VARIABLE_DECL,
     REF_VAR_DECL,
     INT_LITERAL_DECL,
-    BINARY_OPERATION,
-    IF_STMT,  // 10
+    FUNC_CALL_DECL,
+    BINARY_OPERATION,  // 10
+    IF_STMT,
     WHILE_STMT,
     FOR_STMT,
-    RET_STMT,  // 13
+    RET_STMT,  // 14
 };
 
 struct Node {
@@ -97,6 +98,13 @@ struct RefVarDecl : public Node {
 
 struct IntLiteralDecl : public Node {
     IntLiteralDecl();
+};
+
+// function calling
+// example: larp();
+// should be able to contain kids like func pars
+struct FuncCallDecl : public Node {
+    FuncCallDecl();
 };
 
 struct BinaryOperation : public Node {

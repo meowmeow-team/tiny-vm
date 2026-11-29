@@ -1,6 +1,9 @@
 int meow(){
     int a = 10;
     int b = 20;
+    larp();
+
+    int c = larp();
 
     return b;
 }

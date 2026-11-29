@@ -44,5 +44,8 @@ class Parser {
 
     void parse_ret(uint32_t& idx, AST::CompoundStmt& stmt);
 
+    void parse_func_call(uint32_t& idx, AST::CompoundStmt& stmt);
+
     void check_eof(uint32_t idx);
+    bool check_func_decl(uint32_t idx);
 };
