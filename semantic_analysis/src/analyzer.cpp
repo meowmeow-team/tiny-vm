@@ -1,6 +1,6 @@
 #include "../include/analyzer.hpp"
 
-#include <istream>
+#include <iostream>
 
 #include "../../core/exception.hpp"
 
@@ -279,6 +279,8 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
     if (sym.is_global)
         throw vm::semantic_error(
             "failed to find ref var meta: there is no such var");
+
+    std::cout << "lol" << std::endl;
 
     return gl_sym.vrs.get(name.get_lexeme()).type;
 }

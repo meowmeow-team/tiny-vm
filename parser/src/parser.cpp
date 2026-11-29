@@ -201,7 +201,6 @@ void Parser::parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
     if (type == TokenType::IDENTIFIER) {
         if (check_func_decl(idx)) {
             // just func calling, like > func();
-            idx++;
             parse_func_call(idx, cstmt);
             return;
         }
@@ -466,6 +465,11 @@ void Parser::parse_ret(uint32_t& idx, AST::CompoundStmt& cstmt) {
 void Parser::parse_func_call(uint32_t& idx, AST::CompoundStmt& cstmt) {
     auto call = std::make_unique<AST::FuncCallDecl>();
     call->ref_idx = idx++;
+
+    const auto& s = source_manager.get(idx++);
+    if (s.get_lexeme() != "(")
+        throw vm::syntax_error("expected ( after func call", s.get_pos().row,
+                               s.get_pos().column);
 
     parse_func_args(idx, *call);
 
