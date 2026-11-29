@@ -6,7 +6,7 @@
 
 Analyzer::Analyzer(SourceManager& source_manager)
     : source_manager(source_manager),
-      global_st(true),
+      gl_sym(),
       cur_var_name(),
       is_var_decl(false),
       cur_func_name() {}
@@ -54,7 +54,7 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
-    SymbolTable local(false);  // local symbol table for only that func
+    SymHandler lc_sym{};  // local sym handler for only that func
 
     cur_func_name = source_manager.get(func->ref_idx).get_lexeme();
 
@@ -97,6 +97,8 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymbolTable& table) {
             case AST::ASSIGN_STMT:
                 process_assign_decl(static_cast<AST::AssignStmt*>(kid.get()),
                                     table);
+                break;
+            case AST::FUNC_CALL_DECL:
                 break;
             case AST::RET_STMT:
                 process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), table);

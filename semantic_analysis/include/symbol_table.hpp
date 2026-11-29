@@ -2,42 +2,49 @@
 
 #include <string>
 #include <unordered_map>
+#include <vector>
 
+#include "../../core/exception.hpp"
 #include "../../lexer/include/token.hpp"
 
+namespace semantic {
+
+enum Type { INT, CHAR, VOID };
+enum Group { VARIABLE, FUNCTION };
+
+struct Var {
+    Type  type;   // type of variable
+    Group group;  // just indentifier of the class, instead of static_cast or
+                  // typeid
+};
+
+struct Func : public Var {
+    // @type - here its a returning value of function
+    // @group - same
+    std::vector<Type> pars;  // parameters amount and their types
+};
+
+}  // namespace semantic
+
+template <typename T>
 class SymbolTable {
    public:
-    enum Type { INT, CHAR, VOID };
-    enum Group { VARIABLE, FUNCTION };
+    SymbolTable() : src{} {}
 
-    struct Meta {
-        Type  type;
-        Group group;
+    void push(const std::string& name, const T& t) {
+        if (contains(name))
+            throw vm::semantic_error(
+                "something with that name already exists in the sym table");
 
-        bool operator==(const Meta& other) const noexcept {
-            return type == other.type && group == other.group;
-        }
-    };
+        src.emplace(name, t);
+    }
 
-   public:
-    SymbolTable(bool kore_wa_global_desu_ka);
-
-    void push(const std::string& name, const Meta& meta);
-
-    bool contains(const std::string& name) const noexcept;
-    bool contains(const std::string& name, const Meta& meta) const noexcept;
-    bool contains(const std::string& name, Type type) const noexcept;
-    bool contains(const std::string& name, Group group) const noexcept;
-
-    const Meta& get(const std::string& name) const;
-
-    bool is_global() const noexcept;
-
-    static Type make_type(const Token& type);
-    static Meta make_meta(const Token& type, Group group);
+    void contains(const std::string& name) {
+        auto it = src.find(name);
+        return it != src.end();
+    }
 
    private:
-    bool global_desu;
-
-    std::unordered_map<std::string, Meta> src;
+    // -> name, type
+    std::unordered_map<std::string, T> src;
 };

@@ -4,7 +4,7 @@
 
 #include "../../core/source_manager.hpp"
 #include "../../parser/include/ast.hpp"
-#include "symbol_table.hpp"
+#include "sym_handler.hpp"
 
 class Analyzer {
    public:
@@ -14,7 +14,7 @@ class Analyzer {
 
    private:
     SourceManager& source_manager;
-    SymbolTable    global_st;
+    SymHandler     gl_sym;
 
     std::string cur_var_name;
     bool        is_var_decl;
