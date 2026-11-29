@@ -148,7 +148,7 @@ void CodeGen::gen_ret_stmt(AST::RetStmt* stmt) {
                 chunk.byte_code.push_ins(Opcode::MOV, reg, meta.get_idx());
         }
 
-        chunk.byte_code.push_ins(Opcode::RET, meta.get_idx());
+        chunk.byte_code.push_ins(Opcode::RET, reg);
     }
 }
 
@@ -208,7 +208,7 @@ std::any CodeGen::convert_lexeme(const Token& type, Token* value) {
     if (t == "int") {
         return value ? std::stoi(value->get_lexeme()) : 0;
     } else if (t == "char") {
-        return value ? std::stoi(value->get_lexeme()) : 0;
+        return static_cast<char>(value ? std::stoi(value->get_lexeme()) : 0);
     } else
         throw vm::codegen_error("failed to converty lexeme to type");
 }

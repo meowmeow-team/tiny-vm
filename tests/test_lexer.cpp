@@ -53,7 +53,8 @@ TEST_CASE("Lexer: TypeHolder randomized tests", "[lexer][type_holder]") {
             TokenType   type = TypeHolder::find(ident);
             CHECK((type == TokenType::IDENTIFIER ||
                    type == TokenType::KEYWORD ||
-                   type == TokenType::KEYWORD_TYPE));
+                   type == TokenType::KEYWORD_TYPE ||
+                   type == TokenType::KEYWORD_RET));
         }
     }
 
@@ -80,7 +81,7 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
             code += "int " + var_name + " = " + std::to_string(val) + ";\n";
         }
 
-        LexerTempFile tf("random_vars.txt", code);
+        LexerTempFile tf("random_vars.meow", code);
         auto          tokens = lexer.load_file(tf.path);
 
         REQUIRE(tokens.size() == declarations_count * 5);
@@ -101,7 +102,7 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
             "int b = 2 * 3; // expression with multiplication\n"
             "int c = 4 / 2;\n";
 
-        LexerTempFile tf("comments.txt", code);
+        LexerTempFile tf("comments.meow", code);
         auto          tokens = lexer.load_file(tf.path);
 
         REQUIRE(tokens.size() == 19);
@@ -132,7 +133,7 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
                     std::string(spaces(rng), ' ') + ";" + "\n";
         }
 
-        LexerTempFile tf("spaces.txt", code);
+        LexerTempFile tf("spaces.meow", code);
         auto          tokens = lexer.load_file(tf.path);
 
         REQUIRE(tokens.size() == 60);
@@ -143,8 +144,21 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
                                                     "`", "~", "§"};
         for (const auto& sym : invalid_symbols) {
             std::string   code = "int x = " + sym + ";";
-            LexerTempFile tf("invalid.txt", code);
+            LexerTempFile tf("invalid.meow", code);
             REQUIRE_THROWS_AS(lexer.load_file(tf.path), vm::tokenizing_error);
         }
+    }
+    SECTION("Non-.meow file extension throws io_error") {
+        LexerTempFile tf("wrong_ext.txt", "int a = 1;");
+        REQUIRE_THROWS_AS(lexer.load_file(tf.path), vm::io_error);
+        REQUIRE_THROWS_AS(lexer.load_file("short"), vm::io_error);
+        REQUIRE_THROWS_AS(lexer.load_file(""), vm::io_error);
+    }
+    SECTION("Unclosed string literal throws tokenizing_error") {
+        LexerTempFile tf1("unclosed1.meow", "int a = \"hello\nint b = 1;");
+        REQUIRE_THROWS_AS(lexer.load_file(tf1.path), vm::tokenizing_error);
+
+        LexerTempFile tf2("unclosed2.meow", "int a = \"");
+        REQUIRE_THROWS_AS(lexer.load_file(tf2.path), vm::tokenizing_error);
     }
 }

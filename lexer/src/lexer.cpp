@@ -48,7 +48,7 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
             if (holder.is_symbol(c)) {
                 if (c == '"') is_str = !is_str;
                 res.push_back({holder.find(c),
-                               {abs, static_cast<uint16_t>(row),
+                               {abs, static_cast<uint32_t>(row),
                                 static_cast<uint32_t>(pos + 1)},
                                std::string(1, line[pos])});
                 pos++;
@@ -71,10 +71,14 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
 
                 pos++;
             }
+            
+            if (is_str && pos >= line.size()) {
+                throw vm::tokenizing_error("unclosed string literal", "\"");
+            }
 
             if (!str.empty()) {
                 res.push_back({TokenType::STRING_LITERAL,
-                               {abs, static_cast<uint16_t>(row),
+                               {abs, static_cast<uint32_t>(row),
                                 static_cast<uint32_t>(start + 1)},
                                str});
                 str.clear();
@@ -88,11 +92,15 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                 throw vm::tokenizing_error("unknown lexeme: ", word.c_str());
 
             res.push_back({holder.find(word),
-                           {abs, static_cast<uint16_t>(row),
+                           {abs, static_cast<uint32_t>(row),
                             static_cast<uint32_t>(start + 1)},
                            word});
 
             abs += pos - start;
+        }
+        
+        if (is_str) {
+            throw vm::tokenizing_error("unclosed string literal", "\"");
         }
 
         abs++;

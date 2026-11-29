@@ -282,6 +282,7 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
 // TODO make it possible to call some functions
 std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
                                                uint8_t   priority) {
+    check_eof(idx);                                            
     std::unique_ptr<AST::Node> fuck = nullptr;
 
     const auto& token = source_manager.get(idx);

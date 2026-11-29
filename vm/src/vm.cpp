@@ -24,7 +24,15 @@ VM::VM(Chunk chunk)
       saved_ins{},
       ret_value() {}
 
-void VM::load(Chunk chunk) { this->chunk = std::move(chunk); }
+void VM::load(Chunk chunk) {
+    this->chunk = std::move(chunk);
+    regs.fill(0);
+    cur_ins = 0;
+    cur_func = Func::NONE;
+    func_nesting = 0;
+    saved_ins = {};
+    ret_value.reset();
+}
 
 void VM::enable_logging(std::ostream* out) {
     if (!out) throw vm::vms_error("failed to enable logging: out is nullptr");
@@ -61,39 +69,59 @@ void VM::crawling() {
 }
 
 void VM::execute() {
+    auto check_reg = [](uint8_t r) {
+        if (r >= REG_AMOUNT)
+            throw vm::vms_error("register index out of bounds");
+    };
+
     auto& bc = chunk.byte_code;
     while (cur_ins < bc.get_size()) {
         const auto ins = bc.get_ins(cur_ins);
         switch (ins.opcode) {
             case Opcode::MOV:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
                 regs[ins.rd] = regs[ins.rs1];
                 log("executing MOV: ", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1));
                 break;
             case Opcode::LOAD_CONST:
+                check_reg(ins.rd);
                 regs[ins.rd] = ins.rs1;
                 log("executing LOAD_CONST: ", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1));
                 break;
             case Opcode::ADD:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
                 regs[ins.rd] = regs[ins.rs1] + regs[ins.rs2];
                 log("executing ADD: ", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1), " + ",
                     static_cast<int>(ins.rs2));
                 break;
             case Opcode::SUB:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
                 regs[ins.rd] = regs[ins.rs1] - regs[ins.rs2];
                 log("executing SUB: ", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1), " - ",
                     static_cast<int>(ins.rs2));
                 break;
             case Opcode::MUL:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
                 regs[ins.rd] = regs[ins.rs1] * regs[ins.rs2];
                 log("executing MUL: ", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1), " * ",
                     static_cast<int>(ins.rs2));
                 break;
             case Opcode::DIV:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
                 if (regs[ins.rs2] == 0) throw vm::vms_error("division by zero");
                 regs[ins.rd] = regs[ins.rs1] / regs[ins.rs2];
                 log("executing DIV: ", static_cast<int>(ins.rd), " <- ",
@@ -102,6 +130,7 @@ void VM::execute() {
                 break;
             case Opcode::RET:
                 if (cur_func == Func::MAIN) {
+                    check_reg(ins.rd);
                     ret_value = regs[ins.rd];
                     return;
                 }
@@ -109,6 +138,8 @@ void VM::execute() {
                 break;
             case Opcode::HALT:
                 return;
+            default:
+                throw vm::vms_error("unsupported opcode");
         }
 
         cur_ins++;

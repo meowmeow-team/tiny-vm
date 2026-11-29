@@ -27,10 +27,19 @@ std::ostream& operator<<(std::ostream& out, const Chunk& chunk) {
     const char* next = "\n";
     out << "chunk global pool: " << next;
 
-    for (const auto& it : chunk.gl_name_pool) {
-        const auto& val = chunk.gl_pool[it.second];
-        out << " - name: " << it.second
-            << " -> value: " << std::any_cast<std::string>(val) << next;
+    for (const auto& [name, idx] : chunk.gl_name_pool) {
+        const auto& val = chunk.gl_pool[idx];
+        out << " - name: " << name << " -> value: ";
+        if (const auto* v = std::any_cast<int>(&val)) {
+            out << *v;
+        } else if (const auto* v = std::any_cast<char>(&val)) {
+            out << static_cast<int>(*v);
+        } else if (const auto* v = std::any_cast<std::string>(&val)) {
+            out << *v;
+        } else {
+            out << "<unknown>";
+        }
+        out << next;
     }
 
     out << next << "chunk byte code: " << next;

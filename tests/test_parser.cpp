@@ -160,4 +160,20 @@ TEST_CASE("Parser: Syntax errors and invalid structure handling", "[parser]") {
         Parser        parser(sm, logger);
         REQUIRE_THROWS_AS(parser.parse_unit("test"), vm::syntax_error);
     }
+    SECTION("Fails with syntax_error on EOF right after operator") {
+        std::vector<Token> tokens = {
+            {TokenType::KEYWORD_TYPE, {0, 1, 1}, "int"},
+            {TokenType::IDENTIFIER, {4, 1, 5}, "foo"},
+            {TokenType::SYMBOL, {7, 1, 8}, "("},
+            {TokenType::SYMBOL, {8, 1, 9}, ")"},
+            {TokenType::SYMBOL, {10, 1, 11}, "{"},
+            {TokenType::KEYWORD_TYPE, {12, 1, 13}, "int"},
+            {TokenType::IDENTIFIER, {16, 1, 17}, "a"},
+            {TokenType::SYMBOL_ASSIGN, {18, 1, 19}, "="},
+            {TokenType::NUMBER, {20, 1, 21}, "1"},
+            {TokenType::OPERATOR, {22, 1, 23}, "+"}};
+        SourceManager sm(tokens);
+        Parser        parser(sm, logger);
+        REQUIRE_THROWS_AS(parser.parse_unit("test"), vm::syntax_error);
+    }
 }
