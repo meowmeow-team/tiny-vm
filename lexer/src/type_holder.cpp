@@ -55,6 +55,8 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::src = {
     {"!=", TokenType::OPERATOR},
     {"<", TokenType::OPERATOR},
     {">", TokenType::OPERATOR},
+    {"<=", TokenType::OPERATOR},
+    {">=", TokenType::OPERATOR},
     {"&&", TokenType::OPERATOR},
     {"||", TokenType::OPERATOR},
     {"/", TokenType::OPERATOR},

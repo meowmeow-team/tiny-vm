@@ -44,6 +44,9 @@ class CodeGen {
     void push_scope_meta(const std::string& name, const std::string& type);
 
     VarMeta find_var_meta(const std::string& name);
+    void    gen_expr_to_reg(AST::Node* stmt, uint8_t target_reg);
+    uint8_t eval_operand(AST::Node* node);
+    static Opcode op_to_opcode(std::string_view op);
 
    private:
     static std::any convert_lexeme(const Token& type, Token* value);

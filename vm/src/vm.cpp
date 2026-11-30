@@ -109,6 +109,78 @@ void VM::execute() {
                     static_cast<int>(ins.rs1), " - ",
                     static_cast<int>(ins.rs2));
                 break;
+            case Opcode::EQ:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] == regs[ins.rs2]) ? 1 : 0;
+                log("executing EQ: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " == ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::NEQ:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] != regs[ins.rs2]) ? 1 : 0;
+                log("executing NEQ: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " != ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::LT:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] < regs[ins.rs2]) ? 1 : 0;
+                log("executing LT: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " < ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::GT:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] > regs[ins.rs2]) ? 1 : 0;
+                log("executing GT: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " > ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::LE:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] <= regs[ins.rs2]) ? 1 : 0;
+                log("executing LE: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " <= ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::GE:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] >= regs[ins.rs2]) ? 1 : 0;
+                log("executing GE: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " >= ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::AND:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] && regs[ins.rs2]) ? 1 : 0;
+                log("executing AND: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " && ",
+                    static_cast<int>(ins.rs2));
+                break;
+            case Opcode::OR:
+                check_reg(ins.rd);
+                check_reg(ins.rs1);
+                check_reg(ins.rs2);
+                regs[ins.rd] = (regs[ins.rs1] || regs[ins.rs2]) ? 1 : 0;
+                log("executing OR: ", static_cast<int>(ins.rd), " <- ",
+                    static_cast<int>(ins.rs1), " || ",
+                    static_cast<int>(ins.rs2));
+                break;
             case Opcode::MUL:
                 check_reg(ins.rd);
                 check_reg(ins.rs1);

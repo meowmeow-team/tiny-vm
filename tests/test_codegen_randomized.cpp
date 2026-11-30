@@ -82,11 +82,19 @@ std::string random_ident(Random& rng, const std::string& prefix, int id) {
 
 TEST_CASE("CodeGen: Opcode string conversion and invalid opcode handling",
           "[codegen][opcode]") {
-    const std::array<std::pair<Opcode, std::string>, 12> expected = {{
+    const std::array<std::pair<Opcode, std::string>, 20> expected = {{
         {Opcode::ADD, "ADD"},
         {Opcode::SUB, "SUB"},
         {Opcode::MUL, "MUL"},
         {Opcode::DIV, "DIV"},
+        {Opcode::EQ, "EQ"},
+        {Opcode::NEQ, "NEQ"},
+        {Opcode::LT, "LT"},
+        {Opcode::GT, "GT"},
+        {Opcode::LE, "LE"},
+        {Opcode::GE, "GE"},
+        {Opcode::AND, "AND"},
+        {Opcode::OR, "OR"},
         {Opcode::MOV, "MOV"},
         {Opcode::LOAD, "LOAD"},
         {Opcode::LOAD_CONST, "LOAD_CONST"},
@@ -404,5 +412,61 @@ TEST_CASE("CodeGen: error handling and manual AST edge cases",
         auto chunk = codegen.gen(&unit);
         REQUIRE_NOTHROW(chunk.find_gl_idx("gx"));
         CHECK(std::any_cast<int>(chunk.get_gl(chunk.find_gl_idx("gx"))) == 0);
+    }
+}
+
+TEST_CASE("CodeGen: comparisons, logic and temp register reuse",
+          "[codegen][binary][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    SECTION("Generates expected opcodes for all comparison and logic ops") {
+        const std::array<std::pair<std::string, Opcode>, 8> ops = {{
+            {"==", Opcode::EQ},
+            {"!=", Opcode::NEQ},
+            {"<", Opcode::LT},
+            {">", Opcode::GT},
+            {"<=", Opcode::LE},
+            {">=", Opcode::GE},
+            {"&&", Opcode::AND},
+            {"||", Opcode::OR},
+        }};
+
+        for (const auto& [lex, expected_op] : ops) {
+            const std::string code =
+                "int meow() { int a = 5; int b = 10; int r = a " + lex +
+                " b; return r; }";
+            CAPTURE(lex, code);
+            auto  chunk = compile_source(code);
+            auto& bc = chunk.byte_code;
+
+            // 0: LOAD_CONST 0, 5
+            // 1: LOAD_CONST 1, 10
+            // 2: <OP> 2, 0, 1
+            REQUIRE(bc.get_size() >= 3);
+            CHECK(bc.get_ins(2).opcode == expected_op);
+            CHECK(bc.get_ins(2).rd == 2);
+            CHECK(bc.get_ins(2).rs1 == 0);
+            CHECK(bc.get_ins(2).rs2 == 1);
+        }
+    }
+
+    SECTION("Repeated complex expressions reuse temporary registers") {
+        std::string code = "int meow() {\n"
+                           "    int a = 10;\n"
+                           "    int b = 20;\n"
+                           "    int res = 0;\n";
+        // 40 переприсваиваний со сложными подвыражениями: без сброса next_reg
+        // это давно бы вылетело за предел в 32 регистра
+        for (int i = 0; i < 40; ++i) {
+            const int x = draw_int(rng, 0, 255);
+            const int y = draw_int(rng, 0, 255);
+            code += "    res = a <= " + std::to_string(x) + " && b > " +
+                    std::to_string(y) + " || a != b;\n";
+        }
+        code += "    return res;\n}\n";
+
+        CAPTURE(seed, code);
+        REQUIRE_NOTHROW(compile_source(code));
     }
 }

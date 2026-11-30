@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 set -e
 
-rm -rf build/
-mkdir build
-cd build
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$PROJECT_ROOT"
 
-cmake .. -DBUILD_TESTING=OFF
-cmake --build .
+cmake --preset release > /dev/null
+cmake --build --preset release
 
-./tiny-vm
+./build-release/tiny-vm

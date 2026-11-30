@@ -161,4 +161,42 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
         LexerTempFile tf2("unclosed2.meow", "int a = \"");
         REQUIRE_THROWS_AS(lexer.load_file(tf2.path), vm::tokenizing_error);
     }
+    SECTION("Compact operators without whitespace (<=, >=, ==, !=, &&, ||)") {
+        const std::string code = "int c=a<=10&&b!=0||x>=5;";
+        LexerTempFile     tf("compact_ops.meow", code);
+        auto              tokens = lexer.load_file(tf.path);
+
+        REQUIRE(tokens.size() == 15);
+        CHECK(tokens[2].get_type() == TokenType::SYMBOL_ASSIGN);
+        CHECK(tokens[2].get_lexeme() == "=");
+        CHECK(tokens[4].get_type() == TokenType::OPERATOR);
+        CHECK(tokens[4].get_lexeme() == "<=");
+        CHECK(tokens[6].get_type() == TokenType::OPERATOR);
+        CHECK(tokens[6].get_lexeme() == "&&");
+        CHECK(tokens[8].get_type() == TokenType::OPERATOR);
+        CHECK(tokens[8].get_lexeme() == "!=");
+        CHECK(tokens[10].get_type() == TokenType::OPERATOR);
+        CHECK(tokens[10].get_lexeme() == "||");
+        CHECK(tokens[12].get_type() == TokenType::OPERATOR);
+        CHECK(tokens[12].get_lexeme() == ">=");
+    }
+
+    SECTION("Single invalid operator chars (!, &, |) throw tokenizing_error") {
+        for (const std::string& bad : {"!", "&", "|"}) {
+            LexerTempFile tf("bad_op.meow", "int x = a " + bad + " b;");
+            REQUIRE_THROWS_AS(lexer.load_file(tf.path), vm::tokenizing_error);
+        }
+    }
+
+    SECTION("String literals preserve spaces, operators and comment slashes") {
+        const std::string code = "int s = \"a<=b && c!=0; // ok\";";
+        LexerTempFile     tf("str_ops.meow", code);
+        auto              tokens = lexer.load_file(tf.path);
+
+        REQUIRE(tokens.size() == 7);
+        CHECK(tokens[3].get_type() == TokenType::STRING_SYMBOL);
+        CHECK(tokens[4].get_type() == TokenType::STRING_LITERAL);
+        CHECK(tokens[4].get_lexeme() == "a<=b && c!=0; // ok");
+        CHECK(tokens[5].get_type() == TokenType::STRING_SYMBOL);
+    }
 }

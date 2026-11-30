@@ -434,3 +434,91 @@ TEST_CASE("E2E: randomized .meow programs execute in VM with expected exit code"
         CHECK(run_meow_source(code) == expected_exit);
     }
 }
+
+TEST_CASE("VM: randomized comparisons and logical ops (EQ..OR)",
+          "[vm][comparisons][logic][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    const std::array<Opcode, 8> ops = {Opcode::EQ,  Opcode::NEQ, Opcode::LT,
+                                       Opcode::GT,  Opcode::LE,  Opcode::GE,
+                                       Opcode::AND, Opcode::OR};
+
+    for (int trial = 0; trial < 300; ++trial) {
+        Chunk                   chunk;
+        std::array<int32_t, 32> regs{};
+        chunk.byte_code.push_func("meow");
+
+        // Малый диапазон 0..5, чтобы часто попадались 0 и равные значения
+        for (uint8_t r = 0; r < 4; ++r) {
+            const auto val = static_cast<uint8_t>(draw_int(rng, 0, 5));
+            chunk.byte_code.push_ins(Opcode::LOAD_CONST, r, val);
+            regs[r] = val;
+        }
+
+        const auto op = ops[draw_int(rng, 0, static_cast<int>(ops.size() - 1))];
+        const auto rd = static_cast<uint8_t>(draw_int(rng, 4, 31));
+        const auto rs1 = static_cast<uint8_t>(draw_int(rng, 0, 3));
+        const auto rs2 = static_cast<uint8_t>(draw_int(rng, 0, 3));
+
+        chunk.byte_code.push_ins(op, rd, rs1, rs2);
+        chunk.byte_code.push_ins(Opcode::RET, rd);
+        chunk.byte_code.push_ins(Opcode::HALT);
+
+        int32_t expected = 0;
+        switch (op) {
+            case Opcode::EQ:  expected = (regs[rs1] == regs[rs2]) ? 1 : 0; break;
+            case Opcode::NEQ: expected = (regs[rs1] != regs[rs2]) ? 1 : 0; break;
+            case Opcode::LT:  expected = (regs[rs1] < regs[rs2]) ? 1 : 0; break;
+            case Opcode::GT:  expected = (regs[rs1] > regs[rs2]) ? 1 : 0; break;
+            case Opcode::LE:  expected = (regs[rs1] <= regs[rs2]) ? 1 : 0; break;
+            case Opcode::GE:  expected = (regs[rs1] >= regs[rs2]) ? 1 : 0; break;
+            case Opcode::AND: expected = (regs[rs1] && regs[rs2]) ? 1 : 0; break;
+            case Opcode::OR:  expected = (regs[rs1] || regs[rs2]) ? 1 : 0; break;
+            default: break;
+        }
+
+        CAPTURE(seed, trial, static_cast<int>(op), regs[rs1], regs[rs2],
+                expected);
+        CHECK(run_chunk_and_get_exit_code(std::move(chunk)) == expected);
+    }
+}
+
+TEST_CASE("E2E: randomized comparisons, logic, arithmetic and compact syntax",
+          "[e2e][comparisons][logic][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 200; ++trial) {
+        // Значения 0..15, чтобы чаще срабатывали равенства и нули
+        const int a = draw_int(rng, 0, 15);
+        const int b = draw_int(rng, 0, 15);
+        const int c = draw_int(rng, 0, 15);
+        const int d = draw_int(rng, 0, 15);
+
+        const bool compact = (trial % 2 == 0);
+        const std::string sp = compact ? "" : " ";
+
+        // Проверяем приоритеты: (*, +) > (<, <=, >, >=) > (==, !=) > && > ||
+        const int expected =
+            ((a + b <= c * 2) && (d != 0)) || ((a > b) && (c == d)) ? 1 : 0;
+
+        const std::string code =
+            "int meow() {\n"
+            "    int a=" + std::to_string(a) + ";\n"
+            "    int b=" + std::to_string(b) + ";\n"
+            "    int c=" + std::to_string(c) + ";\n"
+            "    int d=" + std::to_string(d) + ";\n"
+            "    int res" + sp + "=" + sp +
+                "a" + sp + "+" + sp + "b" + sp + "<=" + sp + "c" + sp + "*" +
+                sp + "2" + sp + "&&" + sp + "d" + sp + "!=" + sp + "0" + sp +
+                "||" + sp + "a" + sp + ">" + sp + "b" + sp + "&&" + sp + "c" +
+                sp + "==" + sp + "d;\n"
+            "    int copy" + sp + "=" + sp + "res;\n"
+            "    return copy;\n"
+            "}\n";
+
+        CAPTURE(seed, trial, compact, a, b, c, d, code, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+}

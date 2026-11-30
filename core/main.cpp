@@ -10,7 +10,7 @@
 
 int main(void) {
     const char* path = getenv("HOME");
-    std::string fr = std::string(path) + "/tiny-vm/code.meow";
+    std::string fr = std::string(path) + "/Mephi/JVM_Tester/tiny-vm/code.meow";
 
     Logger log;
     log.enable_log_shell();
