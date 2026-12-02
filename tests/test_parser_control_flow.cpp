@@ -64,7 +64,8 @@ struct TemporarySource {
     TemporarySource(const std::string& name, const std::string& content)
         : path(std::filesystem::temp_directory_path() /
                (name + "_" + std::to_string(
-                   std::chrono::steady_clock::now().time_since_epoch().count()))) {
+                   std::chrono::steady_clock::now().time_since_epoch().count())
+                    + ".meow")) {
         std::ofstream output(path);
         if (!output) throw std::runtime_error("failed to create test input");
         output << content;

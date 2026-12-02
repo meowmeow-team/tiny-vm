@@ -4,7 +4,7 @@
 
 std::unordered_map<std::string, uint8_t> Parser::pratt_priorities = {
     {"=", 1}, {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5},
-    {">", 5}, {"+", 6},  {"-", 6},  {"*", 7},  {"/", 7}};
+    {">", 5}, {"<=", 5}, {">=", 5}, {"+", 6},  {"-", 6},  {"*", 7},  {"/", 7}};
 
 Parser::Parser(SourceManager& source_manager, Logger& logger)
     : source_manager(source_manager), logger(logger) {}
@@ -293,6 +293,7 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
 // TODO make it possible to call some functions
 std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
                                                uint8_t   priority) {
+    check_eof(idx);                                            
     std::unique_ptr<AST::Node> fuck = nullptr;
 
     const auto& token = source_manager.get(idx);

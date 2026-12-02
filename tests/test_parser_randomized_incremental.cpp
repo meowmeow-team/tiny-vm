@@ -139,7 +139,7 @@ struct TempInput {
                ("tiny_vm_randomized_" + std::to_string(index) + "_" +
                 std::to_string(
                     std::chrono::steady_clock::now().time_since_epoch().count()) +
-                ".txt")) {
+                ".meow")) {
         std::ofstream out(path);
         if (!out) throw std::runtime_error("cannot create test source file");
         out << text;

@@ -5,6 +5,11 @@ add_executable(unit_tests
     test_parser.cpp
     test_parser_randomized_incremental.cpp
     test_parser_control_flow.cpp
+    test_codegen_randomized.cpp
+    test_vm_and_returns_randomized.cpp
+    test_semantic_analysis.cpp
+    test_semantic_randomized.cpp
+    test_optimizer_randomized.cpp
     ../core/logger.cpp
     ../core/exception.cpp
     ../core/source_manager.cpp
@@ -15,6 +20,8 @@ target_include_directories(unit_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/lexer/include
     ${CMAKE_SOURCE_DIR}/parser/include
     ${CMAKE_SOURCE_DIR}/semantic_analysis/include
+    ${CMAKE_SOURCE_DIR}/codegen/include
+    ${CMAKE_SOURCE_DIR}/vm/include
 )
 
 target_link_libraries(unit_tests PRIVATE 
@@ -23,6 +30,8 @@ target_link_libraries(unit_tests PRIVATE
     parser
     optimizer
     semantic_analysis
+    codegen-module
+    virtual-machine
 )
 
 include(Catch)

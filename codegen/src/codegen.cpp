@@ -187,31 +187,77 @@ void CodeGen::gen_ret_stmt(AST::RetStmt* stmt) {
                 chunk.byte_code.push_ins(Opcode::MOV, reg, meta.get_idx());
         }
 
-        chunk.byte_code.push_ins(Opcode::RET, meta.get_idx());
+        chunk.byte_code.push_ins(Opcode::RET, reg);
+    }
+}
+void CodeGen::gen_expression(AST::Node* stmt, VarMeta& var_meta) {
+    if (var_meta.get_loc() == VarMeta::GLOBAL) {
+        throw vm::codegen_error("global assignment is not supported yet");
+    }
+    gen_expr_to_reg(stmt, var_meta.get_idx());
+}
+
+void CodeGen::gen_expr_to_reg(AST::Node* stmt, uint8_t target_reg) {
+    if (!stmt) throw vm::codegen_error("expression node is nullptr");
+
+    if (stmt->type == AST::INT_LITERAL_DECL) {
+        const auto& val = source_manager.get(stmt->ref_idx);
+        chunk.byte_code.push_ins(
+            Opcode::LOAD_CONST, target_reg,
+            static_cast<uint8_t>(std::stoi(val.get_lexeme())));
+    } else if (stmt->type == AST::REF_VAR_DECL) {
+        const auto& name = source_manager.get(stmt->ref_idx);
+        VarMeta     meta = find_var_meta(name.get_lexeme());
+        if (meta.get_loc() == VarMeta::GLOBAL) {
+            throw vm::codegen_error("global var load is not supported yet");
+        }
+        if (meta.get_idx() != target_reg) {
+            chunk.byte_code.push_ins(Opcode::MOV, target_reg, meta.get_idx());
+        }
+    } else if (stmt->type == AST::BINARY_OPERATION) {
+        if (stmt->kids.size() != 2) {
+            throw vm::codegen_error("binary operation must have 2 operands");
+        }
+        const uint8_t saved_next = cur_meta.next_reg;
+
+        const uint8_t lhs_reg = eval_operand(stmt->kids[0].get());
+        const uint8_t rhs_reg = eval_operand(stmt->kids[1].get());
+
+        const auto& op_lexeme = source_manager.get(stmt->ref_idx).get_lexeme();
+        chunk.byte_code.push_ins(op_to_opcode(op_lexeme), target_reg, lhs_reg,
+                                 rhs_reg);
+
+        cur_meta.next_reg = saved_next;
+    } else {
+        throw vm::codegen_error("unsupported expression node");
     }
 }
 
-void CodeGen::gen_expression(AST::Node* stmt, VarMeta& var_meta) {
-    if (stmt->type == AST::INT_LITERAL_DECL) {
-        auto lit = static_cast<AST::IntLiteralDecl*>(stmt);
-
-        const auto& val = source_manager.get(lit->ref_idx);
-        chunk.byte_code.push_ins(
-            Opcode::LOAD_CONST, var_meta.get_idx(),
-            static_cast<uint8_t>(std::stoi(val.get_lexeme())));
-    } else if (stmt->type == AST::REF_VAR_DECL) {
-        auto decl = static_cast<AST::RefVarDecl*>(stmt);
-
-        const auto& name = source_manager.get(decl->ref_idx);
-        if (var_meta.get_loc() == VarMeta::GLOBAL) {
-        } else {
-            // local
-            // TODO
+uint8_t CodeGen::eval_operand(AST::Node* node) {
+    if (node->type == AST::REF_VAR_DECL) {
+        const auto& name = source_manager.get(node->ref_idx);
+        VarMeta     meta = find_var_meta(name.get_lexeme());
+        if (meta.get_loc() == VarMeta::LOCAL) {
+            return meta.get_idx();
         }
-    } else if (stmt->type == AST::BINARY_OPERATION) {
-        auto op = static_cast<AST::BinaryOperation*>(stmt);
-        // TODO
     }
+    const uint8_t tmp_reg = claim_reg();
+    gen_expr_to_reg(node, tmp_reg);
+    return tmp_reg;
+}
+
+Opcode CodeGen::op_to_opcode(std::string_view op) {
+    static const std::unordered_map<std::string_view, Opcode> map = {
+        {"+", Opcode::ADD},  {"-", Opcode::SUB},  {"*", Opcode::MUL},
+        {"/", Opcode::DIV},  {"==", Opcode::EQ},  {"!=", Opcode::NEQ},
+        {"<", Opcode::LT},   {">", Opcode::GT},   {"<=", Opcode::LE},
+        {">=", Opcode::GE},  {"&&", Opcode::AND}, {"||", Opcode::OR},
+    };
+    auto it = map.find(op);
+    if (it == map.end()) {
+        throw vm::codegen_error("unsupported binary operator");
+    }
+    return it->second;
 }
 
 uint8_t CodeGen::claim_reg() {
@@ -223,7 +269,7 @@ void CodeGen::push_scope_meta(const std::string& name,
                               const std::string& type) {
     uint8_t reg = claim_reg();
 
-    std::cout << "fuck: " << name << std::endl;
+    // std::cout << "fuck: " << name << std::endl;
     cur_meta.src.emplace(name, reg);
     cur_meta.types.emplace(reg, VarMeta::what_type(type));
 }
@@ -247,7 +293,7 @@ std::any CodeGen::convert_lexeme(const Token& type, Token* value) {
     if (t == "int") {
         return value ? std::stoi(value->get_lexeme()) : 0;
     } else if (t == "char") {
-        return value ? std::stoi(value->get_lexeme()) : 0;
+        return static_cast<char>(value ? std::stoi(value->get_lexeme()) : 0);
     } else
         throw vm::codegen_error("failed to converty lexeme to type");
 }

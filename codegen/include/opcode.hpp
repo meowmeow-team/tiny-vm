@@ -10,6 +10,16 @@ enum class Opcode : uint8_t {
     SUB,
     MUL,
     DIV,
+    // comparisons
+    EQ,   // ==
+    NEQ,  // !=
+    LT,   // <
+    GT,   // >
+    LE,   // <=
+    GE,   // >=
+    // logic
+    AND,  // &&
+    OR,   // ||
     // memory
     MOV,         // hueta 1 (copy from one reg to another)
     LOAD,        // hueta 2 (idk why, maybe for future heap objects)
