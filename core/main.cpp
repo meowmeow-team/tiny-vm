@@ -6,39 +6,60 @@
 #include "../semantic_analysis/include/analyzer.hpp"
 #include "../vm/include/vm.hpp"
 #include "logger.hpp"
+#include "shell_handler.hpp"
 #include "source_manager.hpp"
 
-int main(void) {
-    const char* path = getenv("HOME");
-    std::string fr = std::string(path) + "/tiny-vm/code.meow";
+int main(int argc, char* argv[]) {
+    if (argc < 2) throw vm::shell_error("not enough args, usage: meowc --help");
+    if (std::string(argv[1]) != "meowc")
+        throw vm::shell_error("wrong first arg, usage: meowc --help");
+
+    ShellHandler shell;
+    for (size_t i = 0; i < argc; i++) {
+        std::string arg(argv[i]);
+
+        if (arg[0] == '-') {
+            shell.handle_tag(arg);
+        } else {
+            shell.handle_path(arg);
+        }
+    }
+
+    if (shell.file_path.empty())
+        throw vm::shell_error("usage: meowc --tag <file_path>");
 
     Logger log;
-    log.enable_log_shell();
+    if (shell.is_debug) {
+        log.enable_log_shell();
+    }
 
     Lexer lexer;
-    auto  vec = lexer.load_file(fr);
-    std::cout << "tokens size: " << vec.size() << std::endl;
-    std::cout << "tokens: " << std::endl;
-    for (const auto& t : vec) {
-        std::cout << t << std::endl;
+    auto  vec = lexer.load_file(shell.file_path);
+
+    if (shell.is_debug) {
+        std::cout << "tokens size: " << vec.size() << std::endl;
+        std::cout << "tokens: " << std::endl;
+        for (const auto& t : vec) {
+            std::cout << t << std::endl;
+        }
     }
 
     SourceManager src(vec);
 
     Parser parser(src, log);
     auto   ast = parser.parse_unit("code_example");
-    ast.print(&ast);
+    if (shell.is_debug) ast.print(&ast);
 
     Analyzer analyzer(src);
     analyzer.process_unit(&ast);
 
     CodeGen codegen(src);
     auto    chunk = codegen.gen(&ast);
-    std::cout << chunk << std::endl;
+    if (shell.is_debug) std::cout << chunk << std::endl;
 
     VM vm;
     vm.load(std::move(chunk));
-    vm.enable_logging(&std::cout);
+    if (shell.is_debug) vm.enable_logging(&std::cout);
 
     vm.run();
 
