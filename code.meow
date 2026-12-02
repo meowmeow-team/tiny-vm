@@ -6,7 +6,5 @@ int meow(){
     int a = 10;
     int b = 20;
 
-    larp();
-
     return b;
 }

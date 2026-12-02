@@ -3,7 +3,10 @@
 #include "../../core/exception.hpp"
 
 CodeGen::CodeGen(SourceManager& source_manager)
-    : source_manager(source_manager), cur_is_func(false), cur_meta{} {}
+    : source_manager(source_manager),
+      cur_is_func(false),
+      cur_meta{},
+      next_arg(0) {}
 
 Chunk CodeGen::gen(AST::Node* node) {
     if (!node) throw vm::codegen_error("failed to gen: node is nullptr");
@@ -28,6 +31,9 @@ void CodeGen::gen_generic(AST::Node* node) {
             break;
         case AST::COMPOUND_STMT:
             gen_compound(static_cast<AST::CompoundStmt*>(node));
+            break;
+        case AST::FUNC_CALL_DECL:
+            gen_func_call(static_cast<AST::FuncCallDecl*>(node));
             break;
         case AST::FUNC_DECL:
             gen_func(static_cast<AST::FunctionDecl*>(node));
@@ -83,6 +89,39 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     }
 
     cur_is_func = false;
+}
+
+void CodeGen::gen_func_call(AST::FuncCallDecl* decl) {
+    for (const auto& kid : decl->kids) {
+        if (!kid) continue;
+
+        if (kid->type == AST::ARG_DECL) {
+            AST::ArgDecl* arg = static_cast<AST::ArgDecl*>(kid.get());
+
+            const auto& name = source_manager.get(arg->ref_idx);
+            auto        meta = find_var_meta(name.get_lexeme());
+
+            Opcode opcode = meta.get_loc() == VarMeta::GLOBAL ? Opcode::ARG_GL
+                                                              : Opcode::ARG;
+            chunk.byte_code.push_ins(opcode, meta.get_idx());
+        } else if (kid->type == AST::INT_LITERAL_DECL) {
+            AST::IntLiteralDecl* decl =
+                static_cast<AST::IntLiteralDecl*>(kid.get());
+
+            const auto& val = source_manager.get(decl->ref_idx);
+            chunk.byte_code.push_ins(
+                Opcode::ARG_CONST,
+                static_cast<uint8_t>(std::stoi(val.get_lexeme())));
+        }
+    }
+
+    const auto& name = source_manager.get(decl->ref_idx);
+
+    auto reg = claim_reg();
+    auto opt = chunk.byte_code.find_func(name.get_lexeme());
+    if (!opt) throw vm::codegen_error("fail;ed to find func name");
+
+    chunk.byte_code.push_ins(Opcode::CALL, reg, *opt);
 }
 
 void CodeGen::gen_param(AST::ParamDecl* param) {

@@ -26,12 +26,15 @@ class CodeGen {
     ScopeMeta cur_meta;
     Chunk     chunk;
 
+    uint8_t next_arg;
+
    private:
     void gen_generic(AST::Node* node);
 
     void gen_unit(AST::UnitDecl* unit);
     void gen_compound(AST::CompoundStmt* stmt);
     void gen_func(AST::FunctionDecl* func);
+    void gen_func_call(AST::FuncCallDecl* decl);
     void gen_param(AST::ParamDecl* param);
     void gen_var_decl(AST::VariableDecl* decl);
     void gen_assign_decl(AST::AssignStmt* stmt);
