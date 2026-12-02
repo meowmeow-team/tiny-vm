@@ -34,7 +34,7 @@ class CodeGen {
     void gen_unit(AST::UnitDecl* unit);
     void gen_compound(AST::CompoundStmt* stmt);
     void gen_func(AST::FunctionDecl* func);
-    void gen_func_call(AST::FuncCallDecl* decl);
+    void gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg);
     void gen_param(AST::ParamDecl* param);
     void gen_var_decl(AST::VariableDecl* decl);
     void gen_assign_decl(AST::AssignStmt* stmt);
@@ -46,9 +46,9 @@ class CodeGen {
 
     void push_scope_meta(const std::string& name, const std::string& type);
 
-    VarMeta find_var_meta(const std::string& name);
-    void    gen_expr_to_reg(AST::Node* stmt, uint8_t target_reg);
-    uint8_t eval_operand(AST::Node* node);
+    VarMeta       find_var_meta(const std::string& name);
+    void          gen_expr_to_reg(AST::Node* stmt, uint8_t target_reg);
+    uint8_t       eval_operand(AST::Node* node);
     static Opcode op_to_opcode(std::string_view op);
 
    private:

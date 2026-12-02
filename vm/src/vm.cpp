@@ -41,7 +41,7 @@ void VM::crawling() {
         auto opt = bc.find_func(temp_ins);
         if (opt) {
             if (*opt == ENTRY_POINT) {
-                Frame mainframe{temp_ins, 0, {}};
+                Frame mainframe{temp_ins, 0, {}, true};
                 fm_stack.push(std::move(mainframe));
                 return;
             }
@@ -56,6 +56,13 @@ void VM::execute() {
     auto& fm = fm_stack.top();
     auto& regs = fm.regs;
 
+    std::array<uint8_t, REG_AMOUNT> temp_args;
+    uint8_t                         last_arg = 0;
+
+    auto opt = bc.find_func(fm.cur_ins);
+    if (!opt) throw vm::vms_error("failed to find name of func to print it");
+
+    log("-> executing func: ", *opt);
     while (fm.cur_ins < bc.get_size()) {
         const auto ins = bc.get_ins(fm.cur_ins);
         switch (ins.opcode) {
@@ -142,20 +149,44 @@ void VM::execute() {
                     static_cast<int>(ins.rs1), " / ",
                     static_cast<int>(ins.rs2));
                 break;
+            case Opcode::ARG:
+                temp_args[last_arg++] = regs[ins.rd];
+                break;
+            case Opcode::ARG_GL:
+                // TODO GLOBAL POOL OF VARILARPES;
+                break;
+            case Opcode::ARG_CONST:
+                temp_args[last_arg++] = ins.rd;
+                break;
+            case Opcode::CALL_DISCARD: {
+                Frame fm_func{ins.rs1, static_cast<uint8_t>(regs[ins.rd]),
+                              std::move(temp_args), false};
+                temp_args = {};
+                last_arg = 0;
+
+                fm_stack.push(std::move(fm_func));
+
+                log("executing CALL_DISCARD");
+                execute();
+                fm.cur_ins++;
+                break;
+            }
             case Opcode::CALL:
                 break;
             case Opcode::RET: {
                 if (fm_stack.size() == 1) {
                     // means entry point
-                    ret_value = regs[ins.rd];
+                    ret_value = static_cast<int>(regs[ins.rd]);
                     fm_stack.pop();
+                    log("executing MAIN RET");
                     return;
                 }
 
                 fm_stack.pop();
                 auto dest = fm_stack.top();
                 dest.regs[fm.ret_reg] = regs[ins.rd];
-                break;
+                log("-> end func, executing RET");
+                return;
             }
             case Opcode::HALT:
                 return;
@@ -165,6 +196,8 @@ void VM::execute() {
 
         fm.cur_ins++;
     }
+
+    return;
 }
 
 void VM::out_exit_code() {
@@ -175,6 +208,8 @@ void VM::out_exit_code() {
         val = std::to_string(*s);
     } else if (const auto* s = std::any_cast<char>(&ret_value)) {
         val = std::to_string(*s);
+    } else {
+        log("failed to find the type of exit code");
     }
 
     log("program ended with exit code: ", val);

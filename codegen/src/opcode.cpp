@@ -26,6 +26,7 @@ std::string opcode::opcode_to_str(Opcode opcode) {
         {Opcode::ARG_CONST, "ARG_CONST"},
         {Opcode::JMP, "JMP"},
         {Opcode::CALL, "CALL"},
+        {Opcode::CALL_DISCARD, "CALL_DISCARD"},
         {Opcode::RET, "RET"},
         {Opcode::PRINT, "PRINT"},
         {Opcode::HALT, "HALT"}};

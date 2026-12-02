@@ -30,7 +30,8 @@ enum class Opcode : uint8_t {
     // transitions
     JMP,
     // other
-    CALL,
+    CALL,          // with any assign operation to result of func
+    CALL_DISCARD,  // without any assign operation to result of func
     RET,
     PRINT,
     HALT

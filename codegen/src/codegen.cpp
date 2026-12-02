@@ -33,7 +33,7 @@ void CodeGen::gen_generic(AST::Node* node) {
             gen_compound(static_cast<AST::CompoundStmt*>(node));
             break;
         case AST::FUNC_CALL_DECL:
-            gen_func_call(static_cast<AST::FuncCallDecl*>(node));
+            gen_func_call(static_cast<AST::FuncCallDecl*>(node), nullptr);
             break;
         case AST::FUNC_DECL:
             gen_func(static_cast<AST::FunctionDecl*>(node));
@@ -91,7 +91,7 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     cur_is_func = false;
 }
 
-void CodeGen::gen_func_call(AST::FuncCallDecl* decl) {
+void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
     for (const auto& kid : decl->kids) {
         if (!kid) continue;
 
@@ -121,7 +121,8 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl) {
     auto opt = chunk.byte_code.find_func(name.get_lexeme());
     if (!opt) throw vm::codegen_error("fail;ed to find func name");
 
-    chunk.byte_code.push_ins(Opcode::CALL, reg, *opt);
+    Opcode opcode = dest_reg ? Opcode::CALL : Opcode::CALL_DISCARD;
+    chunk.byte_code.push_ins(opcode, reg, *opt);
 }
 
 void CodeGen::gen_param(AST::ParamDecl* param) {
@@ -248,10 +249,10 @@ uint8_t CodeGen::eval_operand(AST::Node* node) {
 
 Opcode CodeGen::op_to_opcode(std::string_view op) {
     static const std::unordered_map<std::string_view, Opcode> map = {
-        {"+", Opcode::ADD},  {"-", Opcode::SUB},  {"*", Opcode::MUL},
-        {"/", Opcode::DIV},  {"==", Opcode::EQ},  {"!=", Opcode::NEQ},
-        {"<", Opcode::LT},   {">", Opcode::GT},   {"<=", Opcode::LE},
-        {">=", Opcode::GE},  {"&&", Opcode::AND}, {"||", Opcode::OR},
+        {"+", Opcode::ADD}, {"-", Opcode::SUB},  {"*", Opcode::MUL},
+        {"/", Opcode::DIV}, {"==", Opcode::EQ},  {"!=", Opcode::NEQ},
+        {"<", Opcode::LT},  {">", Opcode::GT},   {"<=", Opcode::LE},
+        {">=", Opcode::GE}, {"&&", Opcode::AND}, {"||", Opcode::OR},
     };
     auto it = map.find(op);
     if (it == map.end()) {

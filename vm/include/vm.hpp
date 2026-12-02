@@ -52,7 +52,7 @@ class VM {
      * > vm sayonara;
      */
     void crawling();
-    void execute();
+    void execute();  // returning return instruction idx
     void out_exit_code();
 
     template <typename... targs>
