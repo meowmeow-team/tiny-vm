@@ -9,7 +9,6 @@ VM::VM()
       cur_ins(0),
       out(nullptr),
       chunk(),
-      cur_func(Func::NONE),
       func_nesting(0),
       saved_ins{},
       ret_value() {}
@@ -19,7 +18,6 @@ VM::VM(Chunk chunk)
       cur_ins(0),
       out(nullptr),
       chunk(std::move(chunk)),
-      cur_func(Func::NONE),
       func_nesting(0),
       saved_ins{},
       ret_value() {}
@@ -27,7 +25,6 @@ VM::VM(Chunk chunk)
 void VM::load(Chunk chunk) {
     this->chunk = std::move(chunk);
     cur_ins = 0;
-    cur_func = Func::NONE;
     func_nesting = 0;
     saved_ins = {};
     ret_value.reset();
@@ -57,8 +54,7 @@ void VM::crawling() {
         auto opt = bc.find_func(cur_ins);
         if (opt) {
             if (*opt == ENTRY_POINT) {
-                cur_func = Func::MAIN;
-                func_nesting = 1;
+                func_nesting = 0;
                 return;
             }
         }
@@ -155,12 +151,20 @@ void VM::execute() {
                     static_cast<int>(ins.rs1), " / ",
                     static_cast<int>(ins.rs2));
                 break;
+            case Opcode::CALL:
+                saved_ins.push(cur_ins + 1);
+                break;
             case Opcode::RET:
-                if (cur_func == Func::MAIN) {
+                if (func_nesting == 0) {
+                    // means main func
                     ret_value = regs[ins.rd];
                     return;
                 }
+
                 func_nesting--;
+                cur_ins = saved_ins.top();
+                saved_ins.pop();
+
                 break;
             case Opcode::HALT:
                 return;

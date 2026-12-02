@@ -6,7 +6,6 @@
 
 #include "../../codegen/include/chunk.hpp"
 
-#define REG_AMOUNT 32
 #define ENTRY_POINT "meow"
 
 class VM {
@@ -21,16 +20,11 @@ class VM {
     void run();  // executing chunk
 
    private:
-    enum class Func { NONE, HAI, MAIN };
-
-   private:
-    std::array<int32_t, REG_AMOUNT> regs;
-    size_t                          cur_ins = 0;
-    std::ostream*                   out;
+    size_t        cur_ins = 0;
+    std::ostream* out;
 
     Chunk chunk;
 
-    Func               cur_func;
     size_t             func_nesting;  // 0 -> global shit
                                       // 1 -> main
                                       // 2...inf -> another funcs
