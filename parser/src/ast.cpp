@@ -41,6 +41,8 @@ FunctionDecl::FunctionDecl() : Node(FUNC_DECL), ref_type(0) {}
 
 ParamDecl::ParamDecl() : Node(PARAM_DECL), ref_type(0) {}
 
+ArgDecl::ArgDecl() : Node(ARG_DECL) {}
+
 CompoundStmt::CompoundStmt() : Node(COMPOUND_STMT) {}
 
 AssignStmt::AssignStmt() : Node(ASSIGN_STMT) {}
@@ -51,6 +53,8 @@ RefVarDecl::RefVarDecl() : Node(REF_VAR_DECL) {}
 
 IntLiteralDecl::IntLiteralDecl() : Node(INT_LITERAL_DECL) {}
 
+FuncCallDecl::FuncCallDecl() : Node(FUNC_CALL_DECL) {}
+
 BinaryOperation::BinaryOperation() : Node(BINARY_OPERATION) {}
 
 IfStmt::IfStmt() : Node(IF_STMT) {}
@@ -58,3 +62,5 @@ IfStmt::IfStmt() : Node(IF_STMT) {}
 WhileStmt::WhileStmt() : Node(WHILE_STMT) {}
 
 ForStmt::ForStmt() : Node(FOR_STMT) {}
+
+RetStmt::RetStmt() : Node(RET_STMT) {}

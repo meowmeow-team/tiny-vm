@@ -1,0 +1,9 @@
+int larp(){
+    return 67;
+}
+
+int meow(){
+    int a = 10;
+    int b = 20;
+    return b;
+}

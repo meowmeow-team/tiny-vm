@@ -84,7 +84,7 @@ struct TempFile {
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         path = std::filesystem::temp_directory_path() /
                ("tiny_vm_random_" + std::to_string(stamp) + "_" +
-                std::to_string(++file_id) + ".txt");
+                std::to_string(++file_id) + ".meow");
         std::ofstream file(path, std::ios::binary);
         if (!file) throw std::runtime_error("Cannot create temporary source");
         file << source;

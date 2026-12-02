@@ -42,5 +42,12 @@ class Parser {
     // wider, than parse_func_body, fucntion that parse blocks {...}
     std::unique_ptr<AST::CompoundStmt> parse_block(uint32_t& idx);
 
+    void parse_ret(uint32_t& idx, AST::CompoundStmt& stmt);
+
+    void parse_func_call(uint32_t& idx, AST::CompoundStmt& stmt);
+    void parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl);
+
+    void check_semicolon(uint32_t idx);
     void check_eof(uint32_t idx);
+    bool check_func_decl(uint32_t idx);
 };

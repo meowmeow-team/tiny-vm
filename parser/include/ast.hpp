@@ -12,15 +12,18 @@ enum NodeType {
     UNIT_DECL,
     FUNC_DECL,
     PARAM_DECL,
-    COMPOUND_STMT,
-    ASSIGN_STMT,  // 5
+    ARG_DECL,
+    COMPOUND_STMT,  // 5
+    ASSIGN_STMT,
     VARIABLE_DECL,
     REF_VAR_DECL,
     INT_LITERAL_DECL,
-    BINARY_OPERATION,  // 9
+    FUNC_CALL_DECL,  // 10
+    BINARY_OPERATION,
     IF_STMT,
     WHILE_STMT,
-    FOR_STMT, //12
+    FOR_STMT,
+    RET_STMT,  // 15
 };
 
 struct Node {
@@ -70,6 +73,11 @@ struct ParamDecl : public Node {
     uint32_t ref_type;
 };
 
+// arg means param in a function calling
+struct ArgDecl : public Node {
+    ArgDecl();
+};
+
 // body of the fucntion, like  { ... }
 struct CompoundStmt : public Node {
     CompoundStmt();
@@ -98,14 +106,21 @@ struct IntLiteralDecl : public Node {
     IntLiteralDecl();
 };
 
+// function calling
+// example: larp();
+// should be able to contain kids like func pars (args)
+struct FuncCallDecl : public Node {
+    FuncCallDecl();
+};
+
 struct BinaryOperation : public Node {
     BinaryOperation();
 };
 
 // for if-statements if (cond) {...} else {...}
 // kids[0] - BinaryOperation
-//kids[1] - CompoundStmt
-//kids[2] - CompoundStmt
+// kids[1] - CompoundStmt
+// kids[2] - CompoundStmt
 struct IfStmt : public Node {
     IfStmt();
 };
@@ -126,5 +141,10 @@ struct ForStmt : public Node {
     ForStmt();
 };
 
-};  // namespace AST
+// for 'return' keyword
+// has only one kid -> returning value
+struct RetStmt : public Node {
+    RetStmt();
+};
 
+};  // namespace AST
