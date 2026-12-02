@@ -1,10 +1,10 @@
 #pragma once
 
-#include <array>
 #include <sstream>
 #include <stack>
 
 #include "../../codegen/include/chunk.hpp"
+#include "frame.hpp"
 
 #define ENTRY_POINT "meow"
 
@@ -20,15 +20,15 @@ class VM {
     void run();  // executing chunk
 
    private:
-    size_t        cur_ins = 0;
     std::ostream* out;
 
     Chunk chunk;
 
-    size_t             func_nesting;  // 0 -> global shit
-                                      // 1 -> main
-                                      // 2...inf -> another funcs
-    std::stack<size_t> saved_ins;
+    size_t            func_nesting;  // 0 -> global shit
+                                     // 1 -> main
+                                     // 2...inf -> another funcs
+    std::stack<Frame> fm_stack;
+    Frame*            cur_fm;
 
     std::any ret_value;
 

@@ -4,29 +4,14 @@
 
 #include "../../core/exception.hpp"
 
-VM::VM()
-    : regs(),
-      cur_ins(0),
-      out(nullptr),
-      chunk(),
-      func_nesting(0),
-      saved_ins{},
-      ret_value() {}
+VM::VM() : out(nullptr), chunk(), func_nesting(0), ret_value() {}
 
 VM::VM(Chunk chunk)
-    : regs(),
-      cur_ins(0),
-      out(nullptr),
-      chunk(std::move(chunk)),
-      func_nesting(0),
-      saved_ins{},
-      ret_value() {}
+    : out(nullptr), chunk(std::move(chunk)), func_nesting(0), ret_value() {}
 
 void VM::load(Chunk chunk) {
     this->chunk = std::move(chunk);
-    cur_ins = 0;
     func_nesting = 0;
-    saved_ins = {};
     ret_value.reset();
 }
 
@@ -50,23 +35,29 @@ void VM::run() {
 
 void VM::crawling() {
     auto& bc = chunk.byte_code;
-    while (cur_ins < bc.get_size()) {
-        auto opt = bc.find_func(cur_ins);
+
+    uint32_t temp_ins = 0;
+    while (temp_ins < bc.get_size()) {
+        auto opt = bc.find_func(temp_ins);
         if (opt) {
             if (*opt == ENTRY_POINT) {
-                func_nesting = 0;
+                Frame mainframe{temp_ins, 0, {}};
+                fm_stack.push(std::move(mainframe));
                 return;
             }
         }
 
-        cur_ins++;
+        temp_ins++;
     }
 }
 
 void VM::execute() {
     auto& bc = chunk.byte_code;
-    while (cur_ins < bc.get_size()) {
-        const auto ins = bc.get_ins(cur_ins);
+    auto& fm = fm_stack.top();
+    auto& regs = fm.regs;
+
+    while (fm.cur_ins < bc.get_size()) {
+        const auto ins = bc.get_ins(fm.cur_ins);
         switch (ins.opcode) {
             case Opcode::MOV:
                 regs[ins.rd] = regs[ins.rs1];
@@ -152,27 +143,27 @@ void VM::execute() {
                     static_cast<int>(ins.rs2));
                 break;
             case Opcode::CALL:
-                saved_ins.push(cur_ins + 1);
                 break;
-            case Opcode::RET:
-                if (func_nesting == 0) {
-                    // means main func
+            case Opcode::RET: {
+                if (fm_stack.size() == 1) {
+                    // means entry point
                     ret_value = regs[ins.rd];
+                    fm_stack.pop();
                     return;
                 }
 
-                func_nesting--;
-                cur_ins = saved_ins.top();
-                saved_ins.pop();
-
+                fm_stack.pop();
+                auto dest = fm_stack.top();
+                dest.regs[fm.ret_reg] = regs[ins.rd];
                 break;
+            }
             case Opcode::HALT:
                 return;
             default:
                 throw vm::vms_error("unsupported opcode");
         }
 
-        cur_ins++;
+        fm.cur_ins++;
     }
 }
 

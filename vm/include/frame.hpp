@@ -6,8 +6,8 @@
 #define REG_AMOUNT 32
 
 struct Frame {
-    uint32_t ret_ins;
-    uint8_t  ret_reg;
+    uint32_t cur_ins;  // current executing instruction
+    uint8_t  ret_reg;  // in what register we should put resulr
 
-    std::array<int32_t, REG_AMOUNT> regs;
+    std::array<int32_t, REG_AMOUNT> regs;  // just regs
 };
