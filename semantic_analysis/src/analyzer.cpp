@@ -1,15 +1,17 @@
 #include "../include/analyzer.hpp"
 
-#include <istream>
+#include <iostream>
 
 #include "../../core/exception.hpp"
 
 Analyzer::Analyzer(SourceManager& source_manager)
     : source_manager(source_manager),
-      global_st(true),
+      gl_sym(),
       cur_var_name(),
       is_var_decl(false),
-      cur_func_name() {}
+      cur_func_name() {
+    gl_sym.is_global = true;
+}
 
 /*
  * example:
@@ -37,13 +39,17 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
 
         if (kid->type == AST::NodeType::VARIABLE_DECL) {
             process_var_decl(static_cast<AST::VariableDecl*>(kid.get()),
-                             global_st);
+                             gl_sym);
             continue;
         }
 
         if (kid->type == AST::NodeType::ASSIGN_STMT) {
             process_assign_decl(static_cast<AST::AssignStmt*>(kid.get()),
-                                global_st);
+                                gl_sym);
+            continue;
+        }
+
+        if (kid->type == AST::NodeType::FUNC_CALL_DECL) {
             continue;
         }
 
@@ -54,7 +60,7 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
-    SymbolTable local(false);  // local symbol table for only that func
+    SymHandler lc_sym{};  // local sym handler for only that func
 
     cur_func_name = source_manager.get(func->ref_idx).get_lexeme();
 
@@ -62,12 +68,12 @@ void Analyzer::process_func(AST::FunctionDecl* func) {
         if (!kid)
             throw vm::semantic_error("failed to process func: kid is nullptr");
         if (kid->type == AST::NodeType::PARAM_DECL) {
-            process_param(static_cast<AST::ParamDecl*>(kid.get()), local);
+            process_param(static_cast<AST::ParamDecl*>(kid.get()), lc_sym);
             continue;
         }
 
         if (kid->type == AST::NodeType::COMPOUND_STMT) {
-            process_body(static_cast<AST::CompoundStmt*>(kid.get()), local);
+            process_body(static_cast<AST::CompoundStmt*>(kid.get()), lc_sym);
             break;
         }
 
@@ -75,31 +81,32 @@ void Analyzer::process_func(AST::FunctionDecl* func) {
     }
 }
 
-void Analyzer::process_param(AST::ParamDecl* param, SymbolTable& table) {
+// adding only to local sym table
+void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& name = source_manager.get(param->ref_idx);
     const auto& type = source_manager.get(param->ref_type);
 
-    auto meta = SymbolTable::make_meta(type, SymbolTable::Group::VARIABLE);
-
-    if (table.contains(name.get_lexeme()))
-        throw vm::semantic_error("local table already contains that name");
-
-    table.push(name.get_lexeme(), meta);
+    lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
+    gl_sym.push_par(std::string(cur_var_name), type.get_lexeme());
 }
 
-void Analyzer::process_body(AST::CompoundStmt* stmt, SymbolTable& table) {
+void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
     for (const auto& kid : stmt->kids) {
         switch (kid->type) {
             case AST::VARIABLE_DECL:
                 process_var_decl(static_cast<AST::VariableDecl*>(kid.get()),
-                                 table);
+                                 lc_sym);
                 break;
             case AST::ASSIGN_STMT:
                 process_assign_decl(static_cast<AST::AssignStmt*>(kid.get()),
-                                    table);
+                                    lc_sym);
+                break;
+            case AST::FUNC_CALL_DECL:
+                process_func_call(static_cast<AST::FuncCallDecl*>(kid.get()),
+                                  lc_sym);
                 break;
             case AST::RET_STMT:
-                process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), table);
+                process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), lc_sym);
                 break;
             default:
                 throw vm::semantic_error(
@@ -108,39 +115,26 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymbolTable& table) {
     }
 }
 
-void Analyzer::process_var_decl(AST::VariableDecl* decl, SymbolTable& table) {
+void Analyzer::process_var_decl(AST::VariableDecl* decl, SymHandler& sym) {
     const auto& name = source_manager.get(decl->ref_idx);
     const auto& type = source_manager.get(decl->ref_type);
 
-    if (table.contains(name.get_lexeme()))
-        throw vm::semantic_error(
-            "failed to process var decl: name already exists");
+    sym.push_vr(name.get_lexeme(), type.get_lexeme());
 
-    if (!table.is_global()) {
-        if (global_st.contains(name.get_lexeme(), SymbolTable::Group::VARIABLE))
-            throw vm::semantic_error(
-                "failed to process var decl: global var with that name already "
-                "exists");
-    }
-
-    auto meta = SymbolTable::make_meta(type, SymbolTable::Group::VARIABLE);
-
-    table.push(name.get_lexeme(), meta);
     cur_var_name = name.get_lexeme();
     is_var_decl = true;
 }
 
-void Analyzer::process_ref_var_decl(AST::RefVarDecl* decl, SymbolTable& table) {
+void Analyzer::process_ref_var_decl(AST::RefVarDecl* decl, SymHandler& sym) {
     const auto& name = source_manager.get(decl->ref_idx);
 
-    if (table.contains(name.get_lexeme(), SymbolTable::Group::VARIABLE)) {
+    if (sym.vrs.contains(name.get_lexeme())) {
         cur_var_name = name.get_lexeme();
         return;
     }
 
-    if (!table.is_global()) {
-        if (global_st.contains(name.get_lexeme(),
-                               SymbolTable::Group::VARIABLE)) {
+    if (!sym.is_global) {
+        if (gl_sym.vrs.contains(name.get_lexeme())) {
             cur_var_name = name.get_lexeme();
             return;
         }
@@ -150,43 +144,41 @@ void Analyzer::process_ref_var_decl(AST::RefVarDecl* decl, SymbolTable& table) {
         "failed to process ref var decl: unknown reference");
 }
 
-void Analyzer::process_assign_decl(AST::AssignStmt* stmt, SymbolTable& table) {
+void Analyzer::process_assign_decl(AST::AssignStmt* stmt, SymHandler& sym) {
     if (stmt->kids.size() != 2)
         throw vm::semantic_error(
             "failed to process assign: invalid size of kids");
 
-    const auto&       lhs = stmt->kids[0];
-    SymbolTable::Type lhs_type{};
+    const auto&    lhs = stmt->kids[0];
+    semantic::Type lhs_type;
 
     if (lhs->type == AST::VARIABLE_DECL) {
         AST::VariableDecl* decl = static_cast<AST::VariableDecl*>(lhs.get());
-        process_var_decl(decl, table);
+        process_var_decl(decl, sym);
 
         const auto& type = source_manager.get(decl->ref_type);
-        lhs_type = SymbolTable::make_type(type);
+        lhs_type = SymHandler::convert_type(type.get_lexeme());
     } else if (lhs->type == AST::REF_VAR_DECL) {
         AST::RefVarDecl* decl = static_cast<AST::RefVarDecl*>(lhs.get());
-        process_ref_var_decl(decl, table);
+        process_ref_var_decl(decl, sym);
 
         const auto& name = source_manager.get(decl->ref_idx);
 
-        auto meta = find_ref_meta(name, table);
-        lhs_type = meta.type;
-
+        lhs_type = find_ref_meta(name, sym);
     } else
         throw vm::semantic_error("failed to process assign: invalid lhs");
 
     const auto& rhs = stmt->kids[1];
-    process_expression(rhs.get(), table, lhs_type);
+    process_expression(rhs.get(), sym, lhs_type);
 
     is_var_decl = false;
 }
 
-void Analyzer::process_expression(AST::Node* node, SymbolTable& table,
-                                  SymbolTable::Type type) {
+void Analyzer::process_expression(AST::Node* node, SymHandler& table,
+                                  semantic::Type type) {
     switch (node->type) {
         case AST::INT_LITERAL_DECL:
-            if (type != SymbolTable::Type::INT)
+            if (type != semantic::Type::INT)
                 throw vm::semantic_error(
                     "failed to process expression: wrong type of expression");
             break;
@@ -199,9 +191,8 @@ void Analyzer::process_expression(AST::Node* node, SymbolTable& table,
                 throw vm::semantic_error(
                     "failed to process expression: wrong type of expression");
 
-            SymbolTable::Meta meta = find_ref_meta(name, table);
-            if (meta.type == type && meta.group == SymbolTable::Group::VARIABLE)
-                break;
+            auto vt = find_ref_meta(name, table);
+            if (vt == type) break;
 
             throw vm::semantic_error("failed to process expression: wrong ref");
             break;
@@ -220,7 +211,24 @@ void Analyzer::process_expression(AST::Node* node, SymbolTable& table,
     }
 }
 
-void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymbolTable& table) {
+void Analyzer::process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym) {
+    const auto& name = source_manager.get(decl->ref_idx);
+
+    const auto func = find_func_meta(name.get_lexeme());
+    if (func.pars.size() != decl->kids.size())
+        throw vm::semantic_error(
+            "failed to process func call: wrong amount of args");
+
+    for (size_t i = 0; i < func.pars.size(); i++) {
+        const auto& var_name = source_manager.get(decl->kids[i]->ref_idx);
+        auto        type = find_ref_meta(var_name, lc_sym);
+        if (type != func.pars[i])
+            throw vm::semantic_error(
+                "failed to process func call: arg doesnt suit with func decl");
+    }
+}
+
+void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymHandler& table) {
     if (stmt->kids.size() != 1)
         throw vm::semantic_error(
             "failed to process return stmt: invalid size of kids");
@@ -228,16 +236,16 @@ void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymbolTable& table) {
     const auto& kid = stmt->kids[0];
     const auto& name = source_manager.get(kid->ref_idx);
 
-    const auto& meta = find_func_meta(std::string(cur_func_name));
+    const auto& func = find_func_meta(std::string(cur_func_name));
 
     if (kid->type == AST::INT_LITERAL_DECL) {
-        if (meta.type != SymbolTable::Type::INT)
+        if (func.type != semantic::Type::INT)
             throw vm::semantic_error(
                 "failed to process return stmt: invalid return value type");
     } else if (kid->type == AST::REF_VAR_DECL) {
-        const auto& var_meta =
+        const auto& type =
             find_ref_meta(source_manager.get(kid->ref_idx), table);
-        if (var_meta.type != meta.type)
+        if (type != func.type)
             throw vm::semantic_error(
                 "failed to proccess return stmt: invalid return value type");
     } else {
@@ -256,33 +264,27 @@ void Analyzer::remb_funcs(AST::UnitDecl* unit) {
         const auto& name = source_manager.get(func->ref_idx);
         const auto& type = source_manager.get(func->ref_type);
 
-        auto meta = SymbolTable::make_meta(type, SymbolTable::Group::FUNCTION);
+        if (gl_sym.fncs.contains(name.get_lexeme()))
+            throw vm::semantic_error("that name of func already exists");
 
-        if (global_st.contains(name.get_lexeme()))
-            throw vm::semantic_error("register funcs: name already exists");
-
-        global_st.push(name.get_lexeme(), meta);
+        gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
     }
 }
 
-const SymbolTable::Meta& Analyzer::find_ref_meta(const Token& name,
-                                                 SymbolTable& table) const {
-    if (!table.contains(name.get_lexeme(), SymbolTable::Group::VARIABLE)) {
-        if (!global_st.contains(name.get_lexeme(),
-                                SymbolTable::Group::VARIABLE))
-            throw vm::semantic_error(
-                "failed to find ref var meta: there is no such var");
+const semantic::Type Analyzer::find_ref_meta(const Token& name,
+                                             SymHandler&  sym) const {
+    if (sym.vrs.contains(name.get_lexeme()))
+        return sym.vrs.get(name.get_lexeme()).type;
 
-        return global_st.get(name.get_lexeme());
-    }
+    if (sym.is_global)
+        throw vm::semantic_error(
+            "failed to find ref var meta: there is no such var");
 
-    return table.get(name.get_lexeme());
+    std::cout << "lol" << std::endl;
+
+    return gl_sym.vrs.get(name.get_lexeme()).type;
 }
 
-const SymbolTable::Meta& Analyzer::find_func_meta(
-    const std::string& name) const {
-    if (!global_st.contains(name, SymbolTable::Group::FUNCTION))
-        throw vm::semantic_error("failed to find func meta");
-
-    return global_st.get(name);
+const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
+    return gl_sym.fncs.get(name);
 }

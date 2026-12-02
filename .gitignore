@@ -6,6 +6,7 @@ build/
 *.exe
 .vscode/
 .idea/
+build-release/
 /.cache/
 compile_commands.json
 *.log
