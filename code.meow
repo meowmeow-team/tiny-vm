@@ -1,6 +1,9 @@
 int larp(){
     int lol = 69;
     int kek = 67;
+
+    meow$print(lol);
+
     return kek;
 }
 

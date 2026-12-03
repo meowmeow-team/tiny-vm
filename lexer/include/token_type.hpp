@@ -10,8 +10,10 @@ enum class TokenType {
     LINE_COMMENT,
     SYMBOL,
     SYMBOL_ASSIGN,
+    NAMESPACE_SYMBOL,
     STRING_SYMBOL,
     STRING_LITERAL,
+    CHAR_LITERAL,
     DOT,
     SEMICOLON,
     UNKNOWN
