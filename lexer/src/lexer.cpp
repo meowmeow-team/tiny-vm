@@ -7,26 +7,6 @@
 
 #include "../../core/exception.hpp"
 
-namespace {
-bool is_op_char(unsigned char ch) noexcept {
-    switch (ch) {
-        case '=':
-        case '+':
-        case '-':
-        case '*':
-        case '/':
-        case '<':
-        case '>':
-        case '!':
-        case '&':
-        case '|':
-            return true;
-        default:
-            return false;
-    }
-}
-}  // namespace
-
 Lexer::Lexer() : holder(), files_lexed(0) {}
 
 std::vector<Token> Lexer::load_file(const std::string& path) {
