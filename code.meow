@@ -1,15 +1,5 @@
-int larp(){
-    int lol = 69;
-    int kek = 67;
-    return kek;
-}
-
 int meow(){
-    int a = 10;
-    int b = 20;
-
-    larp();
-
-    return b;
+    char letter = 'Z';
+    return letter;
 }
 

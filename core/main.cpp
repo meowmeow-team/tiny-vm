@@ -9,8 +9,9 @@
 #include "source_manager.hpp"
 
 int main(void) {
-    const char* path = getenv("HOME");
-    std::string fr = std::string(path) + "/tiny-vm/code.meow";
+    // const char* path = getenv("HOME");
+    // std::string fr = std::string(path) + "/tiny-vm/code.meow";
+    std::string fr = "code.meow";
 
     Logger log;
     log.enable_log_shell();

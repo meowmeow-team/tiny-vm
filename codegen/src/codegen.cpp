@@ -177,6 +177,10 @@ void CodeGen::gen_ret_stmt(AST::RetStmt* stmt) {
             Opcode::LOAD_CONST, reg,
             static_cast<uint8_t>(std::stoi(val.get_lexeme())));
         chunk.byte_code.push_ins(Opcode::RET, reg);
+    } else if (kid->type == AST::CHAR_LITERAL_DECL) {
+        const auto& val = source_manager.get(kid->ref_idx).get_lexeme();
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, reg, static_cast<uint8_t>(val[1]));
+        chunk.byte_code.push_ins(Opcode::RET, reg); 
     } else if (kid->type == AST::REF_VAR_DECL) {
         const auto& name = source_manager.get(kid->ref_idx);
         VarMeta     meta = find_var_meta(name.get_lexeme());
@@ -206,6 +210,9 @@ void CodeGen::gen_expr_to_reg(AST::Node* stmt, uint8_t target_reg) {
         chunk.byte_code.push_ins(
             Opcode::LOAD_CONST, target_reg,
             static_cast<uint8_t>(std::stoi(val.get_lexeme())));
+    } else if (stmt->type == AST::CHAR_LITERAL_DECL) {
+        const auto& val = source_manager.get(stmt->ref_idx).get_lexeme();
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, target_reg, static_cast<uint8_t>(val[1]));
     } else if (stmt->type == AST::REF_VAR_DECL) {
         const auto& name = source_manager.get(stmt->ref_idx);
         VarMeta     meta = find_var_meta(name.get_lexeme());
@@ -294,7 +301,7 @@ std::any CodeGen::convert_lexeme(const Token& type, Token* value) {
     if (t == "int") {
         return value ? std::stoi(value->get_lexeme()) : 0;
     } else if (t == "char") {
-        return static_cast<char>(value ? std::stoi(value->get_lexeme()) : 0);
+               return static_cast<char>(value ? value->get_lexeme()[1] : 0);
     } else
         throw vm::codegen_error("failed to converty lexeme to type");
 }

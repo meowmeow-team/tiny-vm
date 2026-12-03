@@ -182,6 +182,10 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
                 throw vm::semantic_error(
                     "failed to process expression: wrong type of expression");
             break;
+        case AST::CHAR_LITERAL_DECL:
+            if (type != semantic::Type::CHAR)
+                throw vm::semantic_error("wrong type of expression");
+            break;
         case AST::REF_VAR_DECL: {
             AST::RefVarDecl* ref = static_cast<AST::RefVarDecl*>(node);
 
@@ -195,7 +199,6 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
             if (vt == type) break;
 
             throw vm::semantic_error("failed to process expression: wrong ref");
-            break;
         }
         case AST::BINARY_OPERATION:
             if (node->kids.size() != 2)
@@ -242,6 +245,9 @@ void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymHandler& table) {
         if (func.type != semantic::Type::INT)
             throw vm::semantic_error(
                 "failed to process return stmt: invalid return value type");
+    } else if (kid->type == AST::CHAR_LITERAL_DECL) {
+        if (func.type != semantic::Type::CHAR)
+            throw vm::semantic_error("invalid return value type");
     } else if (kid->type == AST::REF_VAR_DECL) {
         const auto& type =
             find_ref_meta(source_manager.get(kid->ref_idx), table);

@@ -317,6 +317,9 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
     } else if (type == TokenType::NUMBER) {
         fuck = std::make_unique<AST::IntLiteralDecl>();
         fuck->ref_idx = idx++;
+    } else if (type == TokenType::CHAR_LITERAL) {
+        fuck = std::make_unique<AST::CharLiteralDecl>();
+        fuck->ref_idx = idx++;
     } else
         throw vm::syntax_error("pratt expected variable or identifier",
                                token.get_pos().row, token.get_pos().column);
@@ -447,6 +450,9 @@ void Parser::parse_ret(uint32_t& idx, AST::CompoundStmt& cstmt) {
         kid->ref_idx = idx++;
     } else if (raw_kid.get_type() == TokenType::NUMBER) {
         kid = std::make_unique<AST::IntLiteralDecl>();
+        kid->ref_idx = idx++;
+    } else if (raw_kid.get_type() == TokenType::CHAR_LITERAL) {
+        kid = std::make_unique<AST::CharLiteralDecl>();
         kid->ref_idx = idx++;
     } else {
         throw vm::syntax_error("unknown token type of return",
