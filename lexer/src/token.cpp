@@ -35,6 +35,7 @@ std::string Token::type_to_str(TokenType type) noexcept {
         {TokenType::SYMBOL_ASSIGN, "SYMBOL_ASSIGN"},
         {TokenType::STRING_SYMBOL, "STRING_SYMBOL"},
         {TokenType::STRING_LITERAL, "STRING_LITERAL"},
+        {TokenType::CHAR_LITERAL, "CHAR_LITERAL"},
         {TokenType::DOT, "DOT"},
         {TokenType::SEMICOLON, "SEMICOLON"},
         {TokenType::UNKNOWN, "UNKNOWN"}};
@@ -61,6 +62,7 @@ TokenType Token::str_to_type(const std::string& s) noexcept {
         {"SYMBOL", TokenType::SYMBOL},
         {"SYMBOL_ASSIGN", TokenType::SYMBOL_ASSIGN},
         {"STRING_SYMBOL", TokenType::STRING_SYMBOL},
+        {"CHAR_LITERAL", TokenType::CHAR_LITERAL},
         {"STRING_LITERAL", TokenType::STRING_LITERAL},
         {"DOT", TokenType::DOT},
         {"SEMICOLON", TokenType::SEMICOLON},

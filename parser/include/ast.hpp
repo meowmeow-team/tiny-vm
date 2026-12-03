@@ -23,7 +23,8 @@ enum NodeType {
     IF_STMT,
     WHILE_STMT,
     FOR_STMT,
-    RET_STMT,  // 15
+    RET_STMT, 
+    CHAR_LITERAL_DECL // 16
 };
 
 struct Node {
@@ -145,6 +146,10 @@ struct ForStmt : public Node {
 // has only one kid -> returning value
 struct RetStmt : public Node {
     RetStmt();
+};
+
+struct CharLiteralDecl : public Node {
+    CharLiteralDecl();
 };
 
 };  // namespace AST
