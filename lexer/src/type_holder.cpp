@@ -24,27 +24,36 @@ bool is_valid_identifier(std::string_view s) noexcept {
 }  // namespace
 
 const std::unordered_map<std::string_view, TokenType> TypeHolder::keywords = {
-    {"public", TokenType::KEYWORD},      {"private", TokenType::KEYWORD},
-    {"protected", TokenType::KEYWORD},   {"class", TokenType::KEYWORD},
-    {"if", TokenType::KEYWORD},          {"else", TokenType::KEYWORD},
-    {"while", TokenType::KEYWORD},       {"for", TokenType::KEYWORD},
-    {"void", TokenType::KEYWORD_TYPE},   {"bool", TokenType::KEYWORD_TYPE},
-    {"byte", TokenType::KEYWORD_TYPE},   {"int", TokenType::KEYWORD_TYPE},
-    {"char", TokenType::KEYWORD_TYPE},   {"float", TokenType::KEYWORD_TYPE},
-    {"double", TokenType::KEYWORD_TYPE}, {"return", TokenType::KEYWORD_RET}};
+    {"public", TokenType::KEYWORD},
+    {"private", TokenType::KEYWORD},
+    {"protected", TokenType::KEYWORD},
+    {"class", TokenType::KEYWORD},
+    {"if", TokenType::KEYWORD},
+    {"else", TokenType::KEYWORD},
+    {"while", TokenType::KEYWORD},
+    {"for", TokenType::KEYWORD},
+    {"void", TokenType::KEYWORD_TYPE},
+    {"bool", TokenType::KEYWORD_TYPE},
+    {"byte", TokenType::KEYWORD_TYPE},
+    {"int", TokenType::KEYWORD_TYPE},
+    {"char", TokenType::KEYWORD_TYPE},
+    {"float", TokenType::KEYWORD_TYPE},
+    {"double", TokenType::KEYWORD_TYPE},
+    {"return", TokenType::KEYWORD_RET},
+    {"murrspace", TokenType::KEYWORD_MURRSPACE}};
 
 const std::unordered_map<char, TokenType> TypeHolder::symbols = {
-    {'{', TokenType::SYMBOL},        {'}', TokenType::SYMBOL},
-    {'(', TokenType::SYMBOL},        {')', TokenType::SYMBOL},
-    {'[', TokenType::SYMBOL},        {']', TokenType::SYMBOL},
-    {'"', TokenType::STRING_SYMBOL}, {'\'', TokenType::CHAR_LITERAL},
-    {';', TokenType::SEMICOLON},     {'.', TokenType::DOT},
-    {',', TokenType::SYMBOL},        {'=', TokenType::SYMBOL_ASSIGN},
-    {'$', TokenType::SYMBOL_ASSIGN}, {'+', TokenType::OPERATOR},
-    {'-', TokenType::OPERATOR},      {'*', TokenType::OPERATOR},
-    {'/', TokenType::OPERATOR},      {'!', TokenType::OPERATOR},
-    {'<', TokenType::OPERATOR},      {'>', TokenType::OPERATOR},
-    {'&', TokenType::OPERATOR},      {'|', TokenType::OPERATOR}};
+    {'{', TokenType::SYMBOL},           {'}', TokenType::SYMBOL},
+    {'(', TokenType::SYMBOL},           {')', TokenType::SYMBOL},
+    {'[', TokenType::SYMBOL},           {']', TokenType::SYMBOL},
+    {'"', TokenType::STRING_SYMBOL},    {'\'', TokenType::CHAR_LITERAL},
+    {';', TokenType::SEMICOLON},        {'.', TokenType::DOT},
+    {',', TokenType::SYMBOL},           {'=', TokenType::SYMBOL_ASSIGN},
+    {'$', TokenType::MURRSPACE_SYMBOL}, {'+', TokenType::OPERATOR},
+    {'-', TokenType::OPERATOR},         {'*', TokenType::OPERATOR},
+    {'/', TokenType::OPERATOR},         {'!', TokenType::OPERATOR},
+    {'<', TokenType::OPERATOR},         {'>', TokenType::OPERATOR},
+    {'&', TokenType::OPERATOR},         {'|', TokenType::OPERATOR}};
 
 TokenType TypeHolder::is_keyword(std::string_view word) noexcept {
     if (word.empty()) return TokenType::UNKNOWN;

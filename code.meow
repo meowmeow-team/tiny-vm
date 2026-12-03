@@ -1,3 +1,9 @@
+murrspace mur {
+    int cat(){
+        return 17;
+    }
+}
+
 int larp(){
     int lol = 69;
     int kek = 67;

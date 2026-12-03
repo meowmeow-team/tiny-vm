@@ -24,7 +24,10 @@ class Parser {
     static std::unordered_map<std::string, uint8_t> pratt_priorities;
 
    private:
-    std::unique_ptr<AST::FunctionDecl> parse_func(uint32_t& idx);
+    std::unique_ptr<AST::Node> resolve(uint32_t& idx);
+
+    std::unique_ptr<AST::FunctionDecl>  parse_func(uint32_t& idx);
+    std::unique_ptr<AST::MurrspaceDecl> parse_murrspace(uint32_t& idx);
     void parse_func_def(uint32_t& idx, AST::FunctionDecl& func);
     void parse_func_params(uint32_t&                                idx,
                            std::vector<std::unique_ptr<AST::Node>>& res);
@@ -41,6 +44,7 @@ class Parser {
     void parse_for(uint32_t& idx, AST::CompoundStmt& cstmt);
     // wider, than parse_func_body, fucntion that parse blocks {...}
     std::unique_ptr<AST::CompoundStmt> parse_block(uint32_t& idx);
+    std::unique_ptr<AST::CompoundStmt> parse_murrspace_block(uint32_t& idx);
 
     void parse_ret(uint32_t& idx, AST::CompoundStmt& stmt);
 
@@ -50,4 +54,5 @@ class Parser {
     void check_semicolon(uint32_t idx);
     void check_eof(uint32_t idx);
     bool check_func_decl(uint32_t idx);
+    bool check_namespace_decl(uint32_t idx);
 };
