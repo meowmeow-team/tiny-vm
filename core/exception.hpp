@@ -14,6 +14,11 @@ class vm_error : public std::exception {
     std::string msg;
 };
 
+class shell_error : public vm_error {
+   public:
+    shell_error(const char* message);
+};
+
 class io_error : public vm_error {
    public:
     explicit io_error(const std::string& message);

@@ -23,6 +23,8 @@ class Logger {
     void log(Type type, const targs&... args) {
         std::lock_guard lock(mutex);
 
+        if (!in_file && !in_shell) return;
+
         const auto now = std::chrono::system_clock::now();
         const auto time = std::chrono::system_clock::to_time_t(now);
 

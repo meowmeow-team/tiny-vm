@@ -6,6 +6,8 @@ vm_error::vm_error(std::string message) : msg(std::move(message)) {}
 
 const char* vm_error::what() const noexcept { return msg.c_str(); }
 
+shell_error::shell_error(const char* message) : vm_error(message) {}
+
 io_error::io_error(const std::string& message)
     : vm_error("IO error: " + message) {}
 
