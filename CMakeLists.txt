@@ -69,6 +69,14 @@ target_link_libraries(tiny-vm PRIVATE
     virtual-machine
 )
 
+
+add_custom_command(
+    TARGET tiny-vm POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/code.meow"
+        "$<TARGET_FILE_DIR:tiny-vm>/code.meow"
+)
+
 if(BUILD_TESTING)
     include(CTest)
     enable_testing()

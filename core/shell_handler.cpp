@@ -11,9 +11,7 @@ void ShellHandler::handle_tag(const std::string& arg) {
     if (arg.size() < 3 || arg[1] != '-')
         throw vm::shell_error("wrong tag syntax, usage: meowc --tag file_path");
 
-    std::cout << "arg: " << arg << std::endl;
     std::string fi = arg.substr(2, arg.size());
-    std::cout << "fi: " << fi << std::endl;
     if (fi == "help") {
         send_help_desu();
     } else if (fi == "debug_on") {
@@ -26,12 +24,16 @@ void ShellHandler::handle_tag(const std::string& arg) {
 void ShellHandler::handle_path(const std::string& arg) {
     if (arg.empty()) throw vm::shell_error("path is empty");
 
+    std::filesystem::path path(arg);
+
     if (arg[0] == '~') {
-        file_path = arg;
-    } else {
-        std::filesystem::path raw = std::filesystem::current_path();
-        file_path = raw.string() + "/" + arg;
+        const char* home = getenv("HOME");
+        path = std::filesystem::path(home) / arg.substr(1);
     }
+
+    if (path.is_relative()) path = std::filesystem::current_path() / path;
+
+    file_path = path.lexically_normal().string();
 }
 
 void ShellHandler::send_help_desu() {
