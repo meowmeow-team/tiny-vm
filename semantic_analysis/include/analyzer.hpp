@@ -40,6 +40,8 @@ class Analyzer {
     void process_ret_stmt(AST::RetStmt* stmt, SymHandler& table);
 
     void                  remb_funcs(AST::UnitDecl* unit);
+    void                  save_func(AST::FunctionDecl* func);
+    void                  save_murrspace_funcs(AST::MurrspaceDecl* decl);
     const semantic::Type  find_ref_meta(const Token& name,
                                         SymHandler&  sym) const;
     const semantic::Func& find_func_meta(const std::string& name) const;

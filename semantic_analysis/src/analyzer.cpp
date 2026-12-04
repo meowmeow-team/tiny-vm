@@ -70,10 +70,9 @@ void Analyzer::process_murrspace(AST::MurrspaceDecl* decl) {
         throw vm::semantic_error(
             "failed to process murrspace: no compound stmt");
 
-    const auto& name = source_manager.get(decl->ref_idx);
-    gl_sym.push_ms(name.get_lexeme());
-
     is_murrspace = true;
+    cur_ms_name = source_manager.get(decl->ref_idx).get_lexeme();
+
     for (const auto& kid : decl->kids[0]->kids) {
         if (!kid) continue;
         if (kid->type != AST::NodeType::FUNC_DECL)
@@ -82,7 +81,9 @@ void Analyzer::process_murrspace(AST::MurrspaceDecl* decl) {
 
         process_func(static_cast<AST::FunctionDecl*>(kid.get()));
     }
+
     is_murrspace = false;
+    cur_ms_name.clear();
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
@@ -113,14 +114,7 @@ void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& type = source_manager.get(param->ref_type);
 
     lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
-    gl_sym.push_par(std::string(cur_var_name), type.get_lexeme());
-
-    std::cout << "wtf: " << cur_func_name << std::endl;
-    if (is_murrspace) {
-        std::cout << "added func: " << cur_func_name << std::endl;
-        gl_sym.push_fn_ms(cur_ms_name, std::string(cur_func_name),
-                          type.get_lexeme());
-    }
+    gl_sym.push_par(std::string(cur_func_name), type.get_lexeme());
 }
 
 void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
@@ -297,17 +291,48 @@ void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymHandler& table) {
 void Analyzer::remb_funcs(AST::UnitDecl* unit) {
     for (const auto& kid : unit->kids) {
         if (!kid) throw vm::semantic_error("register funcs: kid is nullptr");
-        if (kid->type != AST::NodeType::FUNC_DECL) continue;
 
-        AST::FunctionDecl* func = static_cast<AST::FunctionDecl*>(kid.get());
+        if (kid->type == AST::NodeType::FUNC_DECL) {
+            save_func(static_cast<AST::FunctionDecl*>(kid.get()));
+        } else if (kid->type == AST::NodeType::MURRSPACE_DECL) {
+            save_murrspace_funcs(static_cast<AST::MurrspaceDecl*>(kid.get()));
+        }
+    }
+}
+
+void Analyzer::save_func(AST::FunctionDecl* func) {
+    const auto& name = source_manager.get(func->ref_idx);
+    const auto& type = source_manager.get(func->ref_type);
+
+    if (gl_sym.fncs.contains(name.get_lexeme()))
+        throw vm::semantic_error("that name of func already exists");
+
+    gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
+}
+
+void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
+    const auto& ms = source_manager.get(decl->ref_idx);
+
+    if (decl->kids.size() != 1 || decl->kids[0]->type != AST::COMPOUND_STMT)
+        throw vm::semantic_error("expected the compount for murrspace");
+
+    gl_sym.push_ms(ms.get_lexeme());
+    std::cout << "ms: " << ms.get_lexeme() << std::endl;
+
+    std::cout << "size: " << decl->kids[0]->kids.size() << std::endl;
+    for (const auto& kid : decl->kids[0]->kids) {
+        if (!kid) continue;
+        if (kid->type != AST::FUNC_DECL)
+            throw vm::semantic_error("murrspace can contains only funcs");
+
+        auto func = static_cast<AST::FunctionDecl*>(kid.get());
 
         const auto& name = source_manager.get(func->ref_idx);
         const auto& type = source_manager.get(func->ref_type);
 
-        if (gl_sym.fncs.contains(name.get_lexeme()))
-            throw vm::semantic_error("that name of func already exists");
-
-        gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
+        std::cout << "func: " << name.get_lexeme() << std::endl;
+        gl_sym.push_fn_ms(ms.get_lexeme(), name.get_lexeme(),
+                          type.get_lexeme());
     }
 }
 
@@ -331,6 +356,6 @@ const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
 
 const semantic::Func& Analyzer::find_func_meta(const std::string& ms,
                                                const std::string& name) const {
-    auto murr = gl_sym.mss.get(ms);
+    const auto& murr = gl_sym.mss.get(ms);
     return murr.src.get(name);
 }

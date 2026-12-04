@@ -9,7 +9,7 @@ int larp(){
     int kek = 67;
 
     //meow$print(lol);
-    mur$cat();
+    //mur$cat();
 
     return kek;
 }

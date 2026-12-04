@@ -459,7 +459,8 @@ std::unique_ptr<AST::CompoundStmt> Parser::parse_murrspace_block(
             return block;
         }
 
-        parse_func(idx);
+        auto func = parse_func(idx);
+        block->kids.push_back(std::move(func));
     }
 
     throw vm::syntax_error("expected '}' to close block", 0, 0);
