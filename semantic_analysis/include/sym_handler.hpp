@@ -17,9 +17,18 @@ struct SymHandler {
         func.pars.push_back(convert_type(type));
     }
 
-    SymbolTable<semantic::Var>  vrs;
-    SymbolTable<semantic::Func> fncs;
-    bool                        is_global = false;
+    void push_ms(const std::string& name) { mss.push(name, {}); }
+
+    void push_fn_ms(const std::string& ms_name, const std::string& fn_name,
+                    const std::string& type) {
+        auto ms = mss.get_raw(ms_name);
+        ms.src.push(fn_name, {convert_type(type), semantic::Group::FUNCTION});
+    }
+
+    SymbolTable<semantic::Var>       vrs;
+    SymbolTable<semantic::Func>      fncs;
+    SymbolTable<semantic::Murrspace> mss;
+    bool                             is_global = false;
 
     static semantic::Type convert_type(const std::string& type) {
         if (type == "int") {

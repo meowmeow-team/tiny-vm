@@ -1,11 +1,55 @@
 #pragma once
 
+#include <iostream>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "../../core/exception.hpp"
 #include "../../lexer/include/token.hpp"
+
+template <typename T>
+class SymbolTable {
+   public:
+    SymbolTable() : src{} {}
+
+    void push(const std::string& name, const T& t) {
+        if (contains(name))
+            throw vm::semantic_error(
+                "something with that name already exists in the sym table");
+
+        src.emplace(name, t);
+    }
+
+    const T& get(const std::string& name) const {
+        auto it = src.find(name);
+        if (it == src.end()) {
+            std::cout << name << std::endl;
+            throw vm::semantic_error("failed to get unknown name of var");
+        }
+
+        return it->second;
+    }
+
+    T& get_raw(const std::string& name) {
+        auto it = src.find(name);
+        if (it == src.end()) {
+            std::cout << name << std::endl;
+            throw vm::semantic_error("faled to get unknown name of var");
+        }
+
+        return it->second;
+    }
+
+    bool contains(const std::string& name) const {
+        auto it = src.find(name);
+        return it != src.end();
+    }
+
+   private:
+    // -> name, type
+    std::unordered_map<std::string, T> src;
+};
 
 namespace semantic {
 
@@ -24,35 +68,8 @@ struct Func : public Var {
     std::vector<Type> pars;  // parameters amount and their types
 };
 
-}  // namespace semantic
-
-template <typename T>
-class SymbolTable {
-   public:
-    SymbolTable() : src{} {}
-
-    void push(const std::string& name, const T& t) {
-        if (contains(name))
-            throw vm::semantic_error(
-                "something with that name already exists in the sym table");
-
-        src.emplace(name, t);
-    }
-
-    const T& get(const std::string& name) const {
-        auto it = src.find(name);
-        if (it == src.end())
-            throw vm::semantic_error("failed to get unknown name of var");
-
-        return it->second;
-    }
-
-    bool contains(const std::string& name) const {
-        auto it = src.find(name);
-        return it != src.end();
-    }
-
-   private:
-    // -> name, type
-    std::unordered_map<std::string, T> src;
+struct Murrspace {
+    SymbolTable<semantic::Func> src;
 };
+
+}  // namespace semantic

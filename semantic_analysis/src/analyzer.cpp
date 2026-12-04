@@ -7,6 +7,7 @@
 Analyzer::Analyzer(SourceManager& source_manager)
     : source_manager(source_manager),
       gl_sym(),
+      is_murrspace(false),
       cur_var_name(),
       is_var_decl(false),
       cur_func_name() {
@@ -31,6 +32,11 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
 
     for (const auto& kid : unit->kids) {
         if (!kid) throw vm::semantic_error("processing unit: kid is nullptr");
+
+        if (kid->type == AST::NodeType::MURRSPACE_DECL) {
+            process_murrspace(static_cast<AST::MurrspaceDecl*>(kid.get()));
+            continue;
+        }
 
         if (kid->type == AST::NodeType::FUNC_DECL) {
             process_func(static_cast<AST::FunctionDecl*>(kid.get()));
@@ -57,6 +63,26 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
             throw vm::semantic_error("return operation outside the function");
         }
     }
+}
+
+void Analyzer::process_murrspace(AST::MurrspaceDecl* decl) {
+    if (decl->kids[0]->type != AST::COMPOUND_STMT)
+        throw vm::semantic_error(
+            "failed to process murrspace: no compound stmt");
+
+    const auto& name = source_manager.get(decl->ref_idx);
+    gl_sym.push_ms(name.get_lexeme());
+
+    is_murrspace = true;
+    for (const auto& kid : decl->kids[0]->kids) {
+        if (!kid) continue;
+        if (kid->type != AST::NodeType::FUNC_DECL)
+            throw vm::semantic_error(
+                "failed to process murrspace: not a func decl");
+
+        process_func(static_cast<AST::FunctionDecl*>(kid.get()));
+    }
+    is_murrspace = false;
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
@@ -88,6 +114,13 @@ void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
 
     lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
     gl_sym.push_par(std::string(cur_var_name), type.get_lexeme());
+
+    std::cout << "wtf: " << cur_func_name << std::endl;
+    if (is_murrspace) {
+        std::cout << "added func: " << cur_func_name << std::endl;
+        gl_sym.push_fn_ms(cur_ms_name, std::string(cur_func_name),
+                          type.get_lexeme());
+    }
 }
 
 void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
@@ -214,7 +247,14 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
 void Analyzer::process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym) {
     const auto& name = source_manager.get(decl->ref_idx);
 
-    const auto func = find_func_meta(name.get_lexeme());
+    semantic::Func func;
+    if (decl->has_namespace) {
+        const auto& ms = source_manager.get(decl->ref_ns);
+        func = find_func_meta(ms.get_lexeme(), name.get_lexeme());
+    } else {
+        func = find_func_meta(name.get_lexeme());
+    }
+
     if (func.pars.size() != decl->kids.size())
         throw vm::semantic_error(
             "failed to process func call: wrong amount of args");
@@ -287,4 +327,10 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
 
 const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
     return gl_sym.fncs.get(name);
+}
+
+const semantic::Func& Analyzer::find_func_meta(const std::string& ms,
+                                               const std::string& name) const {
+    auto murr = gl_sym.mss.get(ms);
+    return murr.src.get(name);
 }
