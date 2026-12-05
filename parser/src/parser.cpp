@@ -3,7 +3,7 @@
 #include "../../core/exception.hpp"
 
 std::unordered_map<std::string, uint8_t> Parser::pratt_priorities = {
-    {"=", 1}, {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5},
+    {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5},
     {">", 5}, {"<=", 5}, {">=", 5}, {"+", 6},  {"-", 6},  {"*", 7},  {"/", 7}};
 
 Parser::Parser(SourceManager& source_manager, Logger& logger)
@@ -28,7 +28,7 @@ std::unique_ptr<AST::FunctionDecl> Parser::parse_func(uint32_t& idx) {
     if (idx >= source_manager.size())
         throw vm::syntax_error("unexpected end of file", 0, 0);
 
-    if (source_manager.size() - idx < MIN_FUNC_DECL + 2)
+    if (source_manager.size() - idx < MIN_FUNC_DECL)
         throw vm::syntax_error("func syntax parsing error",
                                source_manager.get(idx).get_pos().row,
                                source_manager.get(idx).get_pos().column);
@@ -95,51 +95,48 @@ void Parser::parse_func_def(uint32_t& idx, AST::FunctionDecl& func) {
 // example: int a, int b)
 void Parser::parse_func_params(uint32_t&                                idx,
                                std::vector<std::unique_ptr<AST::Node>>& res) {
-    bool     has_type = false;
-    uint32_t temp_idx = 0;
+    check_eof(idx);
+    if (source_manager.get(idx).get_type() == TokenType::SYMBOL &&
+        source_manager.get(idx).get_lexeme() == ")") {
+        idx++;
+        return;
+    }
 
     while (idx < source_manager.size()) {
-        const auto& token = source_manager.get(idx);
-        auto        type = token.get_type();
+        const auto& type_tok = source_manager.get(idx);
+        if (type_tok.get_type() != TokenType::KEYWORD_TYPE) {
+            throw vm::syntax_error("func pars parsing: variable without type",
+                                   type_tok.get_pos().row,
+                                   type_tok.get_pos().column);
+        }
+        const uint32_t type_idx = idx++;
 
-        if (has_type) {
-            if (type != TokenType::IDENTIFIER)
-                throw vm::syntax_error(
-                    "func pars parsing: variable without name",
-                    token.get_pos().row, token.get_pos().column);
-
-            std::unique_ptr<AST::ParamDecl> param =
-                std::make_unique<AST::ParamDecl>();
-            param->ref_idx = idx;
-            param->ref_type = temp_idx;
-            res.push_back(std::move(param));
-
-            has_type = false;
-        } else {
-            if (type == TokenType::SYMBOL) {
-                if (token.get_lexeme()[0] == ',') {
-                    idx++;
-                    continue;
-                } else if (token.get_lexeme()[0] == ')') {
-                    idx++;
-                    return;
-                }
-
-                throw vm::syntax_error("func pars parsing: wrong symbol",
-                                       token.get_pos().row,
-                                       token.get_pos().column);
-            }
-
-            if (type != TokenType::KEYWORD_TYPE)
-                throw vm::syntax_error(
-                    "func pars parsing: variable without type",
-                    token.get_pos().row, token.get_pos().column);
-
-            temp_idx = idx;
-            has_type = true;
+        check_eof(idx);
+        const auto& name_tok = source_manager.get(idx);
+        if (name_tok.get_type() != TokenType::IDENTIFIER) {
+            throw vm::syntax_error("func pars parsing: variable without name",
+                                   name_tok.get_pos().row,
+                                   name_tok.get_pos().column);
         }
 
-        idx++;
+        auto param = std::make_unique<AST::ParamDecl>();
+        param->ref_type = type_idx;
+        param->ref_idx = idx++;
+        res.push_back(std::move(param));
+
+        check_eof(idx);
+        const auto& sep = source_manager.get(idx);
+        if (sep.get_type() == TokenType::SYMBOL && sep.get_lexeme() == ")") {
+            idx++;
+            return;
+        }
+        if (sep.get_type() == TokenType::SYMBOL && sep.get_lexeme() == ",") {
+            idx++;
+            continue;
+        }
+
+        throw vm::syntax_error("func pars parsing: expected ',' or ')'",
+                               sep.get_pos().row, sep.get_pos().column);
     }
 
     throw vm::syntax_error("func pars parsing failed", 0, 0);
@@ -432,9 +429,76 @@ void Parser::parse_while(uint32_t& idx, AST::CompoundStmt& cstmt) {
 }
 
 void Parser::parse_for(uint32_t& idx, AST::CompoundStmt& cstmt) {
-    throw vm::syntax_error("for is not implemented yet",
-                           source_manager.get(idx).get_pos().row,
-                           source_manager.get(idx).get_pos().column);
+    idx++;  // skip 'for'
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != "(") {
+        throw vm::syntax_error("expected '(' after for",
+                               source_manager.get(idx).get_pos().row,
+                               source_manager.get(idx).get_pos().column);
+    }
+    idx++;
+
+    auto for_node = std::make_unique<AST::ForStmt>();
+
+    // 1. init (поддерживает и 'int i = 0;', и 'i = 0;', сам съедает ';')
+    AST::CompoundStmt init_block;
+    parse_func_assign(idx, init_block);
+    if (init_block.kids.empty()) {
+        throw vm::syntax_error("expected init statement in for", 0, 0);
+    }
+    for_node->kids.push_back(std::move(init_block.kids[0]));
+
+    // 2. condition
+    auto condition = pratt_parse(idx, 0);
+    for_node->kids.push_back(std::move(condition));
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != ";") {
+        throw vm::syntax_error("expected ';' after for condition",
+                               source_manager.get(idx).get_pos().row,
+                               source_manager.get(idx).get_pos().column);
+    }
+    idx++;
+
+    // 3. step (без ';' в конце: 'i = i + 1')
+    check_eof(idx);
+    const auto& step_var = source_manager.get(idx);
+    if (step_var.get_type() != TokenType::IDENTIFIER) {
+        throw vm::syntax_error("expected identifier in for step",
+                               step_var.get_pos().row,
+                               step_var.get_pos().column);
+    }
+    auto step_assign = std::make_unique<AST::AssignStmt>();
+    auto ref_var = std::make_unique<AST::RefVarDecl>();
+    ref_var->ref_idx = idx++;
+    step_assign->kids.push_back(std::move(ref_var));
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_type() != TokenType::SYMBOL_ASSIGN) {
+        throw vm::syntax_error("expected '=' in for step",
+                               source_manager.get(idx).get_pos().row,
+                               source_manager.get(idx).get_pos().column);
+    }
+    idx++;
+
+    auto step_expr = pratt_parse(idx, 0);
+    step_assign->kids.push_back(std::move(step_expr));
+    for_node->kids.push_back(std::move(step_assign));
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != ")") {
+        throw vm::syntax_error("expected ')' after for step",
+                               source_manager.get(idx).get_pos().row,
+                               source_manager.get(idx).get_pos().column);
+    }
+    idx++;
+
+    // 4. body
+    auto body = parse_block(idx);
+    for_node->kids.push_back(std::move(body));
+
+    cstmt.kids.push_back(std::move(for_node));
 }
 
 void Parser::parse_ret(uint32_t& idx, AST::CompoundStmt& cstmt) {

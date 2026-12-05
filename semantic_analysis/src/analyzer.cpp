@@ -107,6 +107,15 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
             case AST::RET_STMT:
                 process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), lc_sym);
                 break;
+            case AST::IF_STMT:
+                process_if(static_cast<AST::IfStmt*>(kid.get()), lc_sym);
+                break;
+            case AST::WHILE_STMT:
+                process_while(static_cast<AST::WhileStmt*>(kid.get()), lc_sym);
+                break;
+            case AST::FOR_STMT:
+                process_for(static_cast<AST::ForStmt*>(kid.get()), lc_sym);
+                break;
             default:
                 throw vm::semantic_error(
                     "failed to process body: unknown type");
@@ -299,4 +308,53 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
 
 const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
     return gl_sym.fncs.get(name);
+}
+
+void Analyzer::process_if(AST::IfStmt* stmt, SymHandler& lc_sym) {
+    if (stmt->kids.size() < 2 || !stmt->kids[0] || !stmt->kids[1]) {
+        throw vm::semantic_error("failed to process if: invalid kids");
+    }
+
+    process_expression(stmt->kids[0].get(), lc_sym, semantic::Type::INT);
+
+    SymHandler block_sym = lc_sym;
+    process_body(static_cast<AST::CompoundStmt*>(stmt->kids[1].get()),
+                 block_sym);
+}
+
+void Analyzer::process_while(AST::WhileStmt* stmt, SymHandler& lc_sym) {
+    if (stmt->kids.size() != 2 || !stmt->kids[0] || !stmt->kids[1]) {
+        throw vm::semantic_error("failed to process while: invalid kids");
+    }
+
+    process_expression(stmt->kids[0].get(), lc_sym, semantic::Type::INT);
+
+    SymHandler block_sym = lc_sym;
+    process_body(static_cast<AST::CompoundStmt*>(stmt->kids[1].get()),
+                 block_sym);
+}
+
+void Analyzer::process_for(AST::ForStmt* stmt, SymHandler& lc_sym) {
+    if (stmt->kids.size() != 4) {
+        throw vm::semantic_error("failed to process for: invalid kids");
+    }
+
+    SymHandler loop_sym = lc_sym;
+
+    if (stmt->kids[0]) {
+        process_assign_decl(static_cast<AST::AssignStmt*>(stmt->kids[0].get()),
+                            loop_sym);
+    }
+    if (stmt->kids[1]) {
+        process_expression(stmt->kids[1].get(), loop_sym, semantic::Type::INT);
+    }
+    if (stmt->kids[2]) {
+        process_assign_decl(static_cast<AST::AssignStmt*>(stmt->kids[2].get()),
+                            loop_sym);
+    }
+    if (stmt->kids[3]) {
+        SymHandler body_sym = loop_sym;
+        process_body(static_cast<AST::CompoundStmt*>(stmt->kids[3].get()),
+                     body_sym);
+    }
 }

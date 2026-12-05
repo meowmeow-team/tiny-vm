@@ -34,6 +34,9 @@ class Analyzer {
 
     void process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym);
     void process_ret_stmt(AST::RetStmt* stmt, SymHandler& table);
+    void process_if(AST::IfStmt* stmt, SymHandler& lc_sym);
+    void process_while(AST::WhileStmt* stmt, SymHandler& lc_sym);
+    void process_for(AST::ForStmt* stmt, SymHandler& lc_sym);
 
     void                  remb_funcs(AST::UnitDecl* unit);
     const semantic::Type  find_ref_meta(const Token& name,

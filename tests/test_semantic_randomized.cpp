@@ -523,3 +523,71 @@ TEST_CASE("Random: function calls with valid and mutated signatures",
         }
     }
 }
+
+TEST_CASE("Random: control flow (if, while, for) semantic analysis and scoping",
+          "[randomized][semantic][control_flow]") {
+    auto rng = engine(0xE00E);
+    const char* cmp_ops[] = {"<", ">", "<=", ">=", "==", "!="};
+
+    for (int run = 0; run < random_cases(); ++run) {
+        const auto acc = name(rng, "acc", run);
+        const auto idx_var = name(rng, "idx", run);
+        const auto inner = name(rng, "tmp", run);
+        const auto op = cmp_ops[rand_int(rng, 0, 5)];
+        const auto limit = std::to_string(rand_int(rng, 1, 100));
+
+        // 1. Валидная программа: два последовательных for с одним именем счётчика,
+        //    вложенный if/while, переиспользование inner в разных блоках
+        const std::string valid_src =
+            "int meow() {\n"
+            "    int " + acc + " = 0;\n"
+            "    for (int " + idx_var + " = 0; " + idx_var + " " + op + " " + limit + "; " +
+                     idx_var + " = " + idx_var + " + 1) {\n"
+            "        int " + inner + " = " + idx_var + " + 1;\n"
+            "        if (" + inner + " > 0) {\n"
+            "            " + acc + " = " + acc + " + " + inner + ";\n"
+            "        }\n"
+            "    }\n"
+            "    for (int " + idx_var + " = 0; " + idx_var + " < 5; " +
+                     idx_var + " = " + idx_var + " + 1) {\n"
+            "        while (" + acc + " > 0) {\n"
+            "            int " + inner + " = 1;\n"
+            "            " + acc + " = " + acc + " - " + inner + ";\n"
+            "        }\n"
+            "    }\n"
+            "    return " + acc + ";\n"
+            "}\n";
+        INFO("seed=" << random_seed() << " run=" << run << " valid_src:\n" << valid_src);
+        REQUIRE_NOTHROW(analyze_text(valid_src));
+
+        // 2. Утечка переменной счётчика за пределы for -> semantic_error
+        const std::string leaked_for =
+            "int meow() {\n"
+            "    for (int " + idx_var + " = 0; " + idx_var + " < 5; " +
+                     idx_var + " = " + idx_var + " + 1) { int x = 1; }\n"
+            "    return " + idx_var + ";\n"
+            "}\n";
+        REQUIRE_THROWS_AS(analyze_text(leaked_for), vm::semantic_error);
+
+        // 3. Необъявленная переменная в условии if / while / шаге for -> semantic_error
+        const auto ghost = name(rng, "ghost", run);
+        std::string bad_ctrl;
+        switch (run % 4) {
+            case 0:
+                bad_ctrl = "void meow() { if (" + ghost + " > 0) { int x = 1; } }";
+                break;
+            case 1:
+                bad_ctrl = "void meow() { while (" + ghost + " < 5) { int x = 1; } }";
+                break;
+            case 2:
+                bad_ctrl = "void meow() { for (int " + idx_var + " = 0; " +
+                           idx_var + " < 5; " + ghost + " = 1) { int x = 1; } }";
+                break;
+            default:  // char в условии цикла/if -> semantic_error
+                bad_ctrl = "void meow() { char " + inner + " = 'A'; if (" +
+                           inner + " > 0) { int x = 1; } }";
+                break;
+        }
+        REQUIRE_THROWS_AS(analyze_text(bad_ctrl), vm::semantic_error);
+    }
+}
