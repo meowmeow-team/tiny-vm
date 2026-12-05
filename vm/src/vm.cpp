@@ -27,8 +27,11 @@ void VM::disable_logging() noexcept {
 void VM::run() {
     auto& bc = chunk.byte_code;
     bool  has_func = false;
-
     crawling();
+    if (fm_stack.empty()) {
+        throw vm::vms_error("entry point function 'main' not found");
+    }
+
     execute();
     out_exit_code();
 }
@@ -201,7 +204,10 @@ void VM::execute() {
 }
 
 void VM::out_exit_code() {
-    if (!ret_value.has_value()) throw vm::vms_error("failed to get exit code");
+    if (!ret_value.has_value()) {
+        log("program ended without explicit return value");
+        return;
+    }
 
     std::string val;
     if (const auto* s = std::any_cast<int>(&ret_value)) {

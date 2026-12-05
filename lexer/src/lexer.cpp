@@ -69,7 +69,6 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
 
             if (c == '"' || c == '\'' || (!is_str && holder.is_symbol(line[pos]))) {
                 if (c == '"') is_str = !is_str;
-
                 if (c == '\'') {
                     if (pos + 2 < line.size() && line[pos + 2] == '\'') {
                         res.push_back({TokenType::CHAR_LITERAL,
@@ -82,6 +81,13 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                         throw vm::tokenizing_error("bad char literal", line.substr(pos, 3).c_str());
                     }
                 }
+                res.push_back({holder.find(line[pos]),
+                               {abs, static_cast<uint32_t>(row),
+                                static_cast<uint32_t>(pos + 1)},
+                               std::string(1, line[pos])});
+                pos++;
+                abs++;
+                continue;
             }
 
             if (!is_str && is_op_char(c)) {

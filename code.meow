@@ -1,5 +1,4 @@
-int meow(){
+char meow() {
     char letter = 'Z';
     return letter;
 }
-
