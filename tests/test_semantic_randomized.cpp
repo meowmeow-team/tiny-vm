@@ -135,31 +135,35 @@ using namespace random_tests;
 TEST_CASE("Random: SymbolTable insertion, queries, and scope separation",
           "[randomized][semantic][symbol_table]") {
     auto rng = engine(0x1101);
-    SymbolTable global(true);
-    SymbolTable local(false);
-    struct Entry { std::string id; SymbolTable::Meta meta; };
+    SymbolTable<semantic::Var> global;
+    SymbolTable<semantic::Var> local;
+    struct Entry {
+        std::string   id;
+        semantic::Var meta;
+    };
     std::vector<Entry> entries;
     const int n = random_cases();
 
     for (int i = 0; i < n; ++i) {
         const auto id = name(rng, "sym", i);
-        const SymbolTable::Meta meta{
-            static_cast<SymbolTable::Type>(rand_int(rng, 0, 2)),
-            rand_int(rng, 0, 1) == 0 ? SymbolTable::VARIABLE : SymbolTable::FUNCTION};
+        const semantic::Var meta{
+            static_cast<semantic::Type>(rand_int(rng, 0, 2)),
+            rand_int(rng, 0, 1) == 0 ? semantic::Group::VARIABLE
+                                     : semantic::Group::FUNCTION};
         INFO("seed=" << random_seed() << " case=" << i << " symbol=" << id);
         REQUIRE_FALSE(global.contains(id));
         REQUIRE_NOTHROW(global.push(id, meta));
         REQUIRE(global.contains(id));
-        CHECK(global.contains(id, meta));
-        CHECK(global.contains(id, meta.type));
-        CHECK(global.contains(id, meta.group));
-        CHECK(global.get(id) == meta);
+        CHECK(global.get(id).type == meta.type);
+        CHECK(global.get(id).group == meta.group);
         CHECK_FALSE(local.contains(id));
-        REQUIRE_THROWS_AS(global.push(id, meta), vm::symbol_table_error);
+        REQUIRE_THROWS_AS(global.push(id, meta), vm::semantic_error);
         entries.push_back({id, meta});
     }
     for (const auto& item : entries) {
-        CHECK(global.contains(item.id, item.meta));
+        REQUIRE(global.contains(item.id));
+        CHECK(global.get(item.id).type == item.meta.type);
+        CHECK(global.get(item.id).group == item.meta.group);
     }
 }
 
@@ -434,5 +438,88 @@ TEST_CASE("Random: source token references match AST variable declarations",
         }
         Analyzer analyzer(sm);
         REQUIRE_NOTHROW(analyzer.process_unit(&unit));
+    }
+}
+
+TEST_CASE("Random: function calls with valid and mutated signatures",
+          "[randomized][semantic][call]") {
+    auto rng = engine(0xD00D);
+
+    for (int run = 0; run < random_cases(); ++run) {
+        const int                param_cnt = rand_int(rng, 0, 6);
+        const std::string        callee = name(rng, "fn", run);
+        std::vector<std::string> param_types;
+        std::string              params_sig;
+        std::string              body_decls;
+        std::vector<std::string> arg_vars;
+
+        for (int i = 0; i < param_cnt; ++i) {
+            const bool        is_int = rand_int(rng, 0, 1) == 1;
+            const std::string t = is_int ? "int" : "char";
+            const std::string pname = name(rng, "p", i);
+            const std::string aname = name(rng, "a", i);
+
+            if (i > 0) params_sig += ", ";
+            params_sig += t + " " + pname;
+            param_types.push_back(t);
+
+            if (is_int) {
+                body_decls += "    int " + aname + " = " +
+                              std::to_string(rand_int(rng, 0, 200)) + ";\n";
+            } else {
+                const char ch = static_cast<char>('A' + rand_int(rng, 0, 25));
+                body_decls += "    char " + aname + " = '" +
+                              std::string(1, ch) + "';\n";
+            }
+            arg_vars.push_back(aname);
+        }
+
+        // 1. Валидный вызов с точным совпадением типов и числа аргументов
+        std::string valid_args;
+        for (size_t i = 0; i < arg_vars.size(); ++i) {
+            if (i > 0) valid_args += ", ";
+            valid_args += arg_vars[i];
+        }
+        const std::string ok_src =
+            "void " + callee + "(" + params_sig + ") { int z = 1; }\n"
+            "int meow() {\n" + body_decls +
+            "    " + callee + "(" + valid_args + ");\n"
+            "    return 0;\n}\n";
+        INFO("seed=" << random_seed() << " run=" << run << " ok_src:\n" << ok_src);
+        REQUIRE_NOTHROW(analyze_text(ok_src));
+
+        // 2. Мутация: лишний аргумент -> semantic_error
+        const std::string extra_arg = name(rng, "extra", run);
+        const std::string too_many_args =
+            valid_args.empty() ? extra_arg : (valid_args + ", " + extra_arg);
+        const std::string bad_arity =
+            "void " + callee + "(" + params_sig + ") { int z = 1; }\n"
+            "int meow() {\n" + body_decls +
+            "    int " + extra_arg + " = 7;\n"
+            "    " + callee + "(" + too_many_args + ");\n"
+            "    return 0;\n}\n";
+        REQUIRE_THROWS_AS(analyze_text(bad_arity), vm::semantic_error);
+
+        // 3. Мутация: подмена типа одного из аргументов -> semantic_error
+        if (param_cnt > 0) {
+            const int         bad_idx = rand_int(rng, 0, param_cnt - 1);
+            const std::string wrong_var = name(rng, "wrong", run);
+            const bool        need_int = (param_types[bad_idx] == "char");
+            const std::string wrong_decl =
+                need_int ? ("    int " + wrong_var + " = 5;\n")
+                         : ("    char " + wrong_var + " = 'X';\n");
+
+            std::string bad_args;
+            for (int i = 0; i < param_cnt; ++i) {
+                if (i > 0) bad_args += ", ";
+                bad_args += (i == bad_idx) ? wrong_var : arg_vars[i];
+            }
+            const std::string bad_type =
+                "void " + callee + "(" + params_sig + ") { int z = 1; }\n"
+                "int meow() {\n" + body_decls + wrong_decl +
+                "    " + callee + "(" + bad_args + ");\n"
+                "    return 0;\n}\n";
+            REQUIRE_THROWS_AS(analyze_text(bad_type), vm::semantic_error);
+        }
     }
 }

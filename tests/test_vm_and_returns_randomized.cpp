@@ -106,6 +106,45 @@ void parse_and_analyze_meow(const std::string& code) {
     analyzer.process_unit(&unit);
 }
 
+int oracle_prio(const std::string& op) {
+    if (op == "||") return 2;
+    if (op == "&&") return 3;
+    if (op == "==" || op == "!=") return 4;
+    if (op == "<" || op == ">" || op == "<=" || op == ">=") return 5;
+    if (op == "+" || op == "-") return 6;
+    return 7;  // "*", "/"
+}
+
+std::optional<int32_t> eval_oracle_chain(const std::vector<int32_t>&     vals,
+                                         const std::vector<std::string>& ops,
+                                         size_t& idx, int min_prio) {
+    std::optional<int32_t> lhs = vals[idx++];
+    while (idx <= ops.size()) {
+        const auto& op = ops[idx - 1];
+        const int   prio = oracle_prio(op);
+        if (prio <= min_prio) break;
+
+        auto rhs = eval_oracle_chain(vals, ops, idx, prio);
+        if (!lhs || !rhs) {
+            lhs = std::nullopt;
+            continue;
+        }
+        if (op == "+") lhs = *lhs + *rhs;
+        else if (op == "-") lhs = *lhs - *rhs;
+        else if (op == "*") lhs = *lhs * *rhs;
+        else if (op == "/") lhs = (*rhs == 0) ? std::nullopt : std::optional<int32_t>(*lhs / *rhs);
+        else if (op == "==") lhs = (*lhs == *rhs) ? 1 : 0;
+        else if (op == "!=") lhs = (*lhs != *rhs) ? 1 : 0;
+        else if (op == "<") lhs = (*lhs < *rhs) ? 1 : 0;
+        else if (op == ">") lhs = (*lhs > *rhs) ? 1 : 0;
+        else if (op == "<=") lhs = (*lhs <= *rhs) ? 1 : 0;
+        else if (op == ">=") lhs = (*lhs >= *rhs) ? 1 : 0;
+        else if (op == "&&") lhs = (*lhs && *rhs) ? 1 : 0;
+        else if (op == "||") lhs = (*lhs || *rhs) ? 1 : 0;
+    }
+    return lhs;
+}
+
 }  // namespace
 
 // ==================== ТЕСТЫ RETURN (PARSER + ANALYZER) ====================
@@ -520,5 +559,384 @@ TEST_CASE("E2E: randomized comparisons, logic, arithmetic and compact syntax",
 
         CAPTURE(seed, trial, compact, a, b, c, d, code, expected);
         CHECK(run_meow_source(code) == expected);
+    }
+}
+
+TEST_CASE("E2E: randomized char literals and return values",
+          "[e2e][char][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 80; ++trial) {
+        const char ch = static_cast<char>(draw_int(rng, 'A', 'z'));
+        if (ch == '\\' || ch == '\'') continue;
+
+        const bool via_var = (trial % 2 == 0);
+        const std::string code =
+            via_var ? (std::string("char meow() { char letter = '") + ch +
+                       "'; return letter; }")
+                    : (std::string("char meow() { return '") + ch + "'; }");
+
+        CAPTURE(seed, trial, ch, code);
+        CHECK(run_meow_source(code) == static_cast<int>(ch));
+    }
+
+    SECTION("Semantic error on char literal assigned to int") {
+        REQUIRE_THROWS_AS(
+            parse_and_analyze_meow("int meow() { int x = 'A'; return x; }"),
+            vm::semantic_error);
+    }
+}
+
+TEST_CASE("E2E: function calls with arguments preserve caller state",
+          "[e2e][call][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 60; ++trial) {
+        const int x = draw_int(rng, 0, 200);
+        const int y = draw_int(rng, 0, 200);
+        const std::string code =
+            "void side(int a, int b) { int sum = a + b; }\n"
+            "int meow() {\n"
+            "    int x = " + std::to_string(x) + ";\n"
+            "    int y = " + std::to_string(y) + ";\n"
+            "    side(x, y);\n"
+            "    int res = x + y;\n"
+            "    return res;\n"
+            "}\n";
+
+        CAPTURE(seed, trial, x, y, code);
+        CHECK(run_meow_source(code) == x + y);
+    }
+}
+
+TEST_CASE("VM: CALL writes return value to dest_reg and preserves caller regs",
+          "[vm][call][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 100; ++trial) {
+        const uint8_t a = static_cast<uint8_t>(draw_int(rng, 1, 100));
+        const uint8_t b = static_cast<uint8_t>(draw_int(rng, 1, 100));
+        const uint8_t keep = static_cast<uint8_t>(draw_int(rng, 1, 200));
+
+        Chunk chunk;
+        // func add(r0, r1) -> returns r0 + r1 in r2
+        chunk.byte_code.push_func("add");
+        chunk.byte_code.push_ins(Opcode::ADD, 2, 0, 1);
+        chunk.byte_code.push_ins(Opcode::RET, 2);
+
+        const uint8_t add_addr = static_cast<uint8_t>(*chunk.byte_code.find_func("add"));
+
+        // meow: r0 = keep, r1 = a, r2 = b -> r5 = add(r1, r2) -> return r5 + r0
+        chunk.byte_code.push_func("meow");
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, 0, keep);
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, 1, a);
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, 2, b);
+        chunk.byte_code.push_ins(Opcode::ARG, 1);
+        chunk.byte_code.push_ins(Opcode::ARG, 2);
+        chunk.byte_code.push_ins(Opcode::CALL, 5, add_addr);
+        chunk.byte_code.push_ins(Opcode::ADD, 6, 5, 0);
+        chunk.byte_code.push_ins(Opcode::RET, 6);
+        chunk.byte_code.push_ins(Opcode::HALT);
+
+        CAPTURE(seed, trial, a, b, keep);
+        CHECK(run_chunk_and_get_exit_code(std::move(chunk)) ==
+              static_cast<int>(a) + static_cast<int>(b) + static_cast<int>(keep));
+    }
+}
+
+TEST_CASE("VM: CALL_DISCARD does not skip next instruction or corrupt registers",
+          "[vm][call]") {
+    Chunk chunk;
+    chunk.byte_code.push_func("noisy");
+    chunk.byte_code.push_ins(Opcode::LOAD_CONST, 0, 99);
+    chunk.byte_code.push_ins(Opcode::LOAD_CONST, 1, 88);
+    chunk.byte_code.push_ins(Opcode::RET, 0);
+
+    const uint8_t noisy_addr =
+        static_cast<uint8_t>(*chunk.byte_code.find_func("noisy"));
+
+    chunk.byte_code.push_func("meow");
+    chunk.byte_code.push_ins(Opcode::LOAD_CONST, 0, 10);
+    chunk.byte_code.push_ins(Opcode::LOAD_CONST, 1, 20);
+    chunk.byte_code.push_ins(Opcode::ARG_CONST, 7);
+    chunk.byte_code.push_ins(Opcode::CALL_DISCARD, 0, noisy_addr);
+    // Эта инструкция НЕ должна быть пропущена после CALL_DISCARD
+    chunk.byte_code.push_ins(Opcode::ADD, 2, 0, 1);
+    chunk.byte_code.push_ins(Opcode::RET, 2);
+    chunk.byte_code.push_ins(Opcode::HALT);
+
+    CHECK(run_chunk_and_get_exit_code(std::move(chunk)) == 30);
+}
+
+TEST_CASE("VM: nested function calls (3 levels deep)",
+          "[vm][call][nested][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 60; ++trial) {
+        const uint8_t x = static_cast<uint8_t>(draw_int(rng, 1, 50));
+        const uint8_t y = static_cast<uint8_t>(draw_int(rng, 1, 50));
+
+        Chunk chunk;
+        // leaf(r0) -> r0 * 2
+        chunk.byte_code.push_func("leaf");
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, 1, 2);
+        chunk.byte_code.push_ins(Opcode::MUL, 2, 0, 1);
+        chunk.byte_code.push_ins(Opcode::RET, 2);
+        const uint8_t leaf_addr =
+            static_cast<uint8_t>(*chunk.byte_code.find_func("leaf"));
+
+        // mid(r0, r1) -> leaf(r0) + r1
+        chunk.byte_code.push_func("mid");
+        chunk.byte_code.push_ins(Opcode::ARG, 0);
+        chunk.byte_code.push_ins(Opcode::CALL, 3, leaf_addr);
+        chunk.byte_code.push_ins(Opcode::ADD, 4, 3, 1);
+        chunk.byte_code.push_ins(Opcode::RET, 4);
+        const uint8_t mid_addr =
+            static_cast<uint8_t>(*chunk.byte_code.find_func("mid"));
+
+        // meow() -> mid(x, y)
+        chunk.byte_code.push_func("meow");
+        chunk.byte_code.push_ins(Opcode::ARG_CONST, x);
+        chunk.byte_code.push_ins(Opcode::ARG_CONST, y);
+        chunk.byte_code.push_ins(Opcode::CALL, 0, mid_addr);
+        chunk.byte_code.push_ins(Opcode::RET, 0);
+        chunk.byte_code.push_ins(Opcode::HALT);
+
+        CAPTURE(seed, trial, x, y);
+        CHECK(run_chunk_and_get_exit_code(std::move(chunk)) ==
+              static_cast<int>(x) * 2 + static_cast<int>(y));
+    }
+}
+
+TEST_CASE("VM: reuse after runtime error clears call stack cleanly",
+          "[vm][errors][reuse]") {
+    VM vm;
+
+    // Первый чанк падает с делением на ноль
+    Chunk bad;
+    bad.byte_code.push_func("meow");
+    bad.byte_code.push_ins(Opcode::LOAD_CONST, 0, 10);
+    bad.byte_code.push_ins(Opcode::LOAD_CONST, 1, 0);
+    bad.byte_code.push_ins(Opcode::DIV, 2, 0, 1);
+    bad.byte_code.push_ins(Opcode::RET, 2);
+    bad.byte_code.push_ins(Opcode::HALT);
+
+    vm.load(std::move(bad));
+    REQUIRE_THROWS_AS(vm.run(), vm::vms_error);
+
+    // Второй чанк на той же VM должен выполниться чисто
+    Chunk good;
+    good.byte_code.push_func("meow");
+    good.byte_code.push_ins(Opcode::LOAD_CONST, 0, 77);
+    good.byte_code.push_ins(Opcode::RET, 0);
+    good.byte_code.push_ins(Opcode::HALT);
+
+    std::ostringstream oss;
+    vm.load(std::move(good));
+    vm.enable_logging(&oss);
+    REQUIRE_NOTHROW(vm.run());
+    CHECK(parse_exit_code(oss.str()) == 77);
+}
+
+TEST_CASE("VM: too many ARG instructions throws vms_error", "[vm][errors]") {
+    Chunk chunk;
+    chunk.byte_code.push_func("meow");
+    for (int i = 0; i < 33; ++i) {
+        chunk.byte_code.push_ins(Opcode::ARG_CONST, 1);
+    }
+    chunk.byte_code.push_ins(Opcode::RET, 0);
+    chunk.byte_code.push_ins(Opcode::HALT);
+
+    VM vm(std::move(chunk));
+    REQUIRE_THROWS_AS(vm.run(), vm::vms_error);
+}
+
+TEST_CASE("E2E: randomized char literals, reassignments and calls",
+          "[e2e][char][call][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 80; ++trial) {
+        const char c1 = static_cast<char>(draw_int(rng, 'A', 'Z'));
+        const char c2 = static_cast<char>(draw_int(rng, 'a', 'z'));
+        const std::string code =
+            "void touch(char p) { char local = p; }\n"
+            "char meow() {\n"
+            "    char letter = '" + std::string(1, c1) + "';\n"
+            "    touch(letter);\n"
+            "    letter = '" + std::string(1, c2) + "';\n"
+            "    return letter;\n"
+            "}\n";
+
+        CAPTURE(seed, trial, c1, c2, code);
+        CHECK(run_meow_source(code) == static_cast<int>(c2));
+    }
+}
+
+TEST_CASE("E2E: randomized expression chains verified against Pratt oracle",
+          "[e2e][oracle][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+    const std::array<std::string, 12> all_ops = {
+        "+", "-", "*", "/", "==", "!=", "<", ">", "<=", ">=", "&&", "||"};
+
+    for (int trial = 0; trial < 250; ++trial) {
+        // Ограничиваем длину (2..5) и значения (0..12), чтобы исключить переполнение int32
+        const int                terms = draw_int(rng, 2, 5);
+        std::vector<int32_t>     vals;
+        std::vector<std::string> ops;
+        std::string              code = "int meow() {\n";
+
+        for (int i = 0; i < terms; ++i) {
+            const int v = draw_int(rng, 0, 12);
+            vals.push_back(v);
+            code += "    int v" + std::to_string(i) + " = " + std::to_string(v) + ";\n";
+            if (i > 0) {
+                ops.push_back(all_ops[draw_int(rng, 0, static_cast<int>(all_ops.size()) - 1)]);
+            }
+        }
+
+        const bool        compact = (trial % 2 == 0);
+        const std::string sp = compact ? "" : " ";
+        code += "    int res = v0";
+        for (int i = 1; i < terms; ++i) {
+            code += sp + ops[i - 1] + sp + "v" + std::to_string(i);
+        }
+        code += ";\n    return res;\n}\n";
+
+        size_t     cursor = 0;
+        const auto expected = eval_oracle_chain(vals, ops, cursor, 0);
+
+        CAPTURE(seed, trial, code);
+        if (expected.has_value()) {
+            CHECK(run_meow_source(code) == *expected);
+        } else {
+            REQUIRE_THROWS_AS(run_meow_source(code), vm::vms_error);
+        }
+    }
+}
+
+TEST_CASE("VM: randomized register machine fuzzer with function calls",
+          "[vm][fuzzer][call][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 150; ++trial) {
+        Chunk chunk;
+
+        // Вспомогательная функция calc(r0, r1) -> (r0 + r1) * 2 - r1
+        chunk.byte_code.push_func("calc");
+        chunk.byte_code.push_ins(Opcode::ADD, 2, 0, 1);
+        chunk.byte_code.push_ins(Opcode::LOAD_CONST, 3, 2);
+        chunk.byte_code.push_ins(Opcode::MUL, 4, 2, 3);
+        chunk.byte_code.push_ins(Opcode::SUB, 5, 4, 1);
+        chunk.byte_code.push_ins(Opcode::RET, 5);
+        const uint8_t calc_addr =
+            static_cast<uint8_t>(*chunk.byte_code.find_func("calc"));
+
+        std::array<int32_t, 32> model{};
+        chunk.byte_code.push_func("meow");
+
+        for (uint8_t r = 0; r < 8; ++r) {
+            const uint8_t v = static_cast<uint8_t>(draw_int(rng, 1, 20));
+            chunk.byte_code.push_ins(Opcode::LOAD_CONST, r, v);
+            model[r] = v;
+        }
+
+        const int steps = draw_int(rng, 5, 25);
+        for (int s = 0; s < steps; ++s) {
+            const uint8_t rd = static_cast<uint8_t>(draw_int(rng, 0, 7));
+            const uint8_t r1 = static_cast<uint8_t>(draw_int(rng, 0, 7));
+            const uint8_t r2 = static_cast<uint8_t>(draw_int(rng, 0, 7));
+            const int     kind = draw_int(rng, 0, 5);
+
+            if (kind == 0) {
+                const uint8_t imm = static_cast<uint8_t>(draw_int(rng, 1, 50));
+                chunk.byte_code.push_ins(Opcode::LOAD_CONST, rd, imm);
+                model[rd] = imm;
+            } else if (kind == 1) {
+                chunk.byte_code.push_ins(Opcode::ADD, rd, r1, r2);
+                model[rd] = model[r1] + model[r2];
+            } else if (kind == 2) {
+                chunk.byte_code.push_ins(Opcode::SUB, rd, r1, r2);
+                model[rd] = model[r1] - model[r2];
+            } else if (kind == 3) {
+                chunk.byte_code.push_ins(Opcode::LT, rd, r1, r2);
+                model[rd] = (model[r1] < model[r2]) ? 1 : 0;
+            } else if (kind == 4) {
+                // Вызов с сохранением результата
+                chunk.byte_code.push_ins(Opcode::ARG, r1);
+                chunk.byte_code.push_ins(Opcode::ARG, r2);
+                chunk.byte_code.push_ins(Opcode::CALL, rd, calc_addr);
+                model[rd] = (model[r1] + model[r2]) * 2 - model[r2];
+            } else {
+                // Вызов с отбрасыванием результата (регистры не должны измениться)
+                chunk.byte_code.push_ins(Opcode::ARG, r1);
+                chunk.byte_code.push_ins(Opcode::ARG, r2);
+                chunk.byte_code.push_ins(Opcode::CALL_DISCARD, rd, calc_addr);
+            }
+
+            // Гасим разброс чисел, чтобы не словить переполнение int32
+            if (model[rd] > 10000 || model[rd] < -10000) {
+                const uint8_t reset_v = static_cast<uint8_t>(draw_int(rng, 1, 20));
+                chunk.byte_code.push_ins(Opcode::LOAD_CONST, rd, reset_v);
+                model[rd] = reset_v;
+            }
+        }
+
+        const uint8_t ret_r = static_cast<uint8_t>(draw_int(rng, 0, 7));
+        chunk.byte_code.push_ins(Opcode::RET, ret_r);
+        chunk.byte_code.push_ins(Opcode::HALT);
+
+        CAPTURE(seed, trial, static_cast<int>(ret_r), model[ret_r]);
+        CHECK(run_chunk_and_get_exit_code(std::move(chunk)) == model[ret_r]);
+    }
+}
+
+TEST_CASE("E2E: randomized multi-function call chains preserve caller variables",
+          "[e2e][call][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 60; ++trial) {
+        const int                fn_cnt = draw_int(rng, 2, 5);
+        std::vector<std::string> fn_names;
+        std::string              code;
+
+        for (int f = 0; f < fn_cnt; ++f) {
+            const auto fname = random_name(rng, "wrk", f);
+            fn_names.push_back(fname);
+            code += "void " + fname + "(int a, char c) {\n"
+                    "    int t1 = a + " + std::to_string(draw_int(rng, 1, 50)) + ";\n"
+                    "    int t2 = t1 * 2;\n"
+                    "    char copy = c;\n"
+                    "}\n";
+        }
+
+        const int  a = draw_int(rng, 1, 100);
+        const int  b = draw_int(rng, 1, 100);
+        const char ch = static_cast<char>('A' + draw_int(rng, 0, 25));
+
+        code += "int meow() {\n"
+                "    int a = " + std::to_string(a) + ";\n"
+                "    int b = " + std::to_string(b) + ";\n"
+                "    char ch = '" + std::string(1, ch) + "';\n";
+
+        const int calls = draw_int(rng, 2, 10);
+        for (int c = 0; c < calls; ++c) {
+            const auto& target = fn_names[draw_int(rng, 0, fn_cnt - 1)];
+            const std::string arg = (c % 2 == 0) ? "a" : "b";
+            code += "    " + target + "(" + arg + ", ch);\n";
+        }
+
+        code += "    int res = a * 2 + b;\n"
+                "    return res;\n}\n";
+
+        CAPTURE(seed, trial, a, b, code);
+        CHECK(run_meow_source(code) == a * 2 + b);
     }
 }

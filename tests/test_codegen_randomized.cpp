@@ -82,7 +82,7 @@ std::string random_ident(Random& rng, const std::string& prefix, int id) {
 
 TEST_CASE("CodeGen: Opcode string conversion and invalid opcode handling",
           "[codegen][opcode]") {
-    const std::array<std::pair<Opcode, std::string>, 20> expected = {{
+    const auto expected = std::to_array<std::pair<Opcode, std::string>>({
         {Opcode::ADD, "ADD"},
         {Opcode::SUB, "SUB"},
         {Opcode::MUL, "MUL"},
@@ -103,7 +103,11 @@ TEST_CASE("CodeGen: Opcode string conversion and invalid opcode handling",
         {Opcode::RET, "RET"},
         {Opcode::PRINT, "PRINT"},
         {Opcode::HALT, "HALT"},
-    }};
+        {Opcode::ARG, "ARG"},
+        {Opcode::ARG_GL, "ARG_GL"},
+        {Opcode::ARG_CONST, "ARG_CONST"},
+        {Opcode::CALL_DISCARD, "CALL_DISCARD"},
+    });
 
     for (const auto& [op, name] : expected) {
         CHECK(opcode::opcode_to_str(op) == name);
@@ -468,5 +472,128 @@ TEST_CASE("CodeGen: comparisons, logic and temp register reuse",
 
         CAPTURE(seed, code);
         REQUIRE_NOTHROW(compile_source(code));
+    }
+}
+
+TEST_CASE("CodeGen: char literals and function calls",
+          "[codegen][char][call]") {
+    SECTION("Char literal emits LOAD_CONST with ASCII code") {
+        auto  chunk = compile_source("char meow() { char c = 'Z'; return c; }");
+        auto& bc = chunk.byte_code;
+
+        REQUIRE(bc.get_size() == 3);
+        CHECK(bc.get_ins(0).opcode == Opcode::LOAD_CONST);
+        CHECK(bc.get_ins(0).rd == 0);
+        CHECK(bc.get_ins(0).rs1 == static_cast<uint8_t>('Z'));
+        CHECK(bc.get_ins(1).opcode == Opcode::RET);
+        CHECK(bc.get_ins(2).opcode == Opcode::HALT);
+    }
+
+    SECTION("Standalone function call emits ARG and CALL_DISCARD") {
+        const std::string code =
+            "void helper(int a) { int b = a + 1; }\n"
+            "int meow() { int x = 5; helper(x); return x; }\n";
+        auto  chunk = compile_source(code);
+        auto& bc = chunk.byte_code;
+
+        REQUIRE(bc.find_func("helper").has_value());
+        REQUIRE(bc.find_func("meow").has_value());
+
+        const size_t meow_start = *bc.find_func("meow");
+        CHECK(bc.get_ins(meow_start + 0).opcode == Opcode::LOAD_CONST);
+        CHECK(bc.get_ins(meow_start + 1).opcode == Opcode::ARG);
+        CHECK(bc.get_ins(meow_start + 2).opcode == Opcode::CALL_DISCARD);
+        CHECK(bc.get_ins(meow_start + 2).rs1 == *bc.find_func("helper"));
+    }
+}
+
+TEST_CASE("CodeGen: randomized bytecode invariants on expressions and calls",
+          "[codegen][randomized][invariants]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+    const std::array<std::string, 12> ops = {
+        "+", "-", "*", "/", "==", "!=", "<", ">", "<=", ">=", "&&", "||"};
+
+    for (int trial = 0; trial < 80; ++trial) {
+        const int arg_cnt = draw_int(rng, 1, 4);
+        std::string helper_params;
+        for (int i = 0; i < arg_cnt; ++i) {
+            if (i > 0) helper_params += ", ";
+            helper_params += "int p" + std::to_string(i);
+        }
+
+        std::string code =
+            "void helper(" + helper_params + ") { int h = p0 + 1; }\n"
+            "int meow() {\n";
+
+        const int var_cnt = draw_int(rng, arg_cnt, 8);
+        for (int i = 0; i < var_cnt; ++i) {
+            code += "    int v" + std::to_string(i) + " = " +
+                    std::to_string(draw_int(rng, 1, 200)) + ";\n";
+        }
+
+        const int expr_cnt = draw_int(rng, 3, 12);
+        for (int e = 0; e < expr_cnt; ++e) {
+            const int dst = draw_int(rng, 0, var_cnt - 1);
+            const int terms = draw_int(rng, 2, 5);
+            code += "    v" + std::to_string(dst) + " = ";
+            for (int t = 0; t < terms; ++t) {
+                if (t > 0) {
+                    code += " " + ops[draw_int(rng, 0, static_cast<int>(ops.size()) - 1)] + " ";
+                }
+                if (draw_int(rng, 0, 1) == 0) {
+                    code += "v" + std::to_string(draw_int(rng, 0, var_cnt - 1));
+                } else {
+                    code += std::to_string(draw_int(rng, 1, 100));
+                }
+            }
+            code += ";\n";
+        }
+
+        code += "    helper(";
+        for (int i = 0; i < arg_cnt; ++i) {
+            if (i > 0) code += ", ";
+            code += "v" + std::to_string(i);
+        }
+        code += ");\n    return v0;\n}\n";
+
+        CAPTURE(seed, trial, code);
+        auto  chunk = compile_source(code);
+        auto& bc = chunk.byte_code;
+
+        REQUIRE(bc.get_size() > 0);
+        CHECK(bc.get_last_ins()->opcode == Opcode::HALT);
+        REQUIRE(bc.find_func("helper").has_value());
+        REQUIRE(bc.find_func("meow").has_value());
+
+        int call_count = 0;
+        for (size_t i = 0; i < bc.get_size(); ++i) {
+            const auto ins = bc.get_ins(i);
+            switch (ins.opcode) {
+                case Opcode::ADD: case Opcode::SUB: case Opcode::MUL: case Opcode::DIV:
+                case Opcode::EQ:  case Opcode::NEQ: case Opcode::LT:  case Opcode::GT:
+                case Opcode::LE:  case Opcode::GE:  case Opcode::AND: case Opcode::OR:
+                    CHECK(ins.rd < 32);
+                    CHECK(ins.rs1 < 32);
+                    CHECK(ins.rs2 < 32);
+                    break;
+                case Opcode::MOV:
+                    CHECK(ins.rd < 32);
+                    CHECK(ins.rs1 < 32);
+                    break;
+                case Opcode::LOAD_CONST:
+                case Opcode::ARG:
+                case Opcode::RET:
+                    CHECK(ins.rd < 32);
+                    break;
+                case Opcode::CALL_DISCARD:
+                    CHECK(ins.rs1 == *bc.find_func("helper"));
+                    call_count++;
+                    break;
+                default:
+                    break;
+            }
+        }
+        CHECK(call_count == 1);
     }
 }

@@ -75,16 +75,17 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     cur_meta = {};
 
     const auto& name = source_manager.get(func->ref_idx);
+    const size_t func_start = chunk.byte_code.get_size();
     chunk.byte_code.push_func(name.get_lexeme());
 
     for (const auto& kiddo : func->kids) {
         if (!kiddo) continue;
-
         gen_generic(kiddo.get());
     }
 
     auto opt = chunk.byte_code.get_last_ins();
-    if (opt && opt->opcode != Opcode::RET) {
+    if (chunk.byte_code.get_size() == func_start || !opt ||
+        opt->opcode != Opcode::RET) {
         chunk.byte_code.push_ins(Opcode::RET);
     }
 
@@ -119,10 +120,12 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
 
     auto reg = claim_reg();
     auto opt = chunk.byte_code.find_func(name.get_lexeme());
-    if (!opt) throw vm::codegen_error("fail;ed to find func name");
-
-    Opcode opcode = dest_reg ? Opcode::CALL : Opcode::CALL_DISCARD;
-    chunk.byte_code.push_ins(opcode, reg, *opt);
+    if (!opt) throw vm::codegen_error("failed to find func name");
+    if (dest_reg) {
+        chunk.byte_code.push_ins(Opcode::CALL, *dest_reg, *opt);
+    } else {
+        chunk.byte_code.push_ins(Opcode::CALL_DISCARD, 0, *opt);
+    }
 }
 
 void CodeGen::gen_param(AST::ParamDecl* param) {

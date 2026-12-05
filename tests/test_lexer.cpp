@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
+#include <catch2/catch_get_random_seed.hpp>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -198,5 +199,112 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
         CHECK(tokens[4].get_type() == TokenType::STRING_LITERAL);
         CHECK(tokens[4].get_lexeme() == "a<=b && c!=0; // ok");
         CHECK(tokens[5].get_type() == TokenType::STRING_SYMBOL);
+    }
+    SECTION("Valid char literals including digits, spaces and punctuation") {
+        const std::string code =
+            "char a = 'A'; char z = 'z'; char sp = ' '; char op = '+'; return '0';";
+        LexerTempFile tf("char_valid.meow", code);
+        auto          tokens = lexer.load_file(tf.path);
+
+        REQUIRE(tokens.size() == 23);
+        CHECK(tokens[3].get_type() == TokenType::CHAR_LITERAL);
+        CHECK(tokens[3].get_lexeme() == "'A'");
+        CHECK(tokens[8].get_lexeme() == "'z'");
+        CHECK(tokens[13].get_lexeme() == "' '");
+        CHECK(tokens[18].get_lexeme() == "'+'");
+        CHECK(tokens[21].get_type() == TokenType::CHAR_LITERAL);
+        CHECK(tokens[21].get_lexeme() == "'0'");
+    }
+
+    SECTION("Invalid char literals throw tokenizing_error") {
+        for (const std::string& bad : {
+                 "char c = '';",
+                 "char c = 'ab';",
+                 "char c = 'a;",
+                 "char c = '",
+             }) {
+            LexerTempFile tf("char_bad.meow", bad);
+            REQUIRE_THROWS_AS(lexer.load_file(tf.path), vm::tokenizing_error);
+        }
+    }
+}
+
+TEST_CASE("Lexer: randomized token streams, positions and char literals",
+          "[lexer][randomized]") {
+    const auto      seed = Catch::getSeed();
+    std::mt19937_64 rng(seed);
+    Lexer           lexer;
+
+    const std::array<std::string, 12> ops = {
+        "+", "-", "*", "/", "==", "!=", "<", ">", "<=", ">=", "&&", "||"};
+
+    for (int trial = 0; trial < 80; ++trial) {
+        std::string                   code;
+        std::vector<TokenType>        expected_types;
+        std::vector<std::string>      expected_lexemes;
+        std::vector<uint32_t>         expected_rows;
+
+        const uint32_t lines = static_cast<uint32_t>((rng() % 12) + 1);
+        for (uint32_t row = 1; row <= lines; ++row) {
+            const bool compact = (rng() % 2 == 0);
+            const std::string sp = compact ? "" : " ";
+            const std::string var = "id_" + std::to_string(row) + "_" +
+                                    std::to_string(rng() % 1000);
+
+            if (rng() % 3 == 0) {
+                const char ch = static_cast<char>('A' + (rng() % 26));
+                const std::string lit = std::string("'") + ch + "'";
+                code += "char " + var + sp + "=" + sp + lit + ";";
+
+                expected_types.insert(expected_types.end(),
+                                      {TokenType::KEYWORD_TYPE,
+                                       TokenType::IDENTIFIER,
+                                       TokenType::SYMBOL_ASSIGN,
+                                       TokenType::CHAR_LITERAL,
+                                       TokenType::SEMICOLON});
+                expected_lexemes.insert(expected_lexemes.end(),
+                                        {"char", var, "=", lit, ";"});
+                expected_rows.insert(expected_rows.end(), 5, row);
+            } else {
+                const std::string n1 = std::to_string(rng() % 500);
+                const std::string n2 = std::to_string(rng() % 500);
+                const auto&       op = ops[rng() % ops.size()];
+                code += "int " + var + sp + "=" + sp + n1 + sp + op + sp + n2 +
+                        ";";
+
+                expected_types.insert(expected_types.end(),
+                                      {TokenType::KEYWORD_TYPE,
+                                       TokenType::IDENTIFIER,
+                                       TokenType::SYMBOL_ASSIGN,
+                                       TokenType::NUMBER, TokenType::OPERATOR,
+                                       TokenType::NUMBER,
+                                       TokenType::SEMICOLON});
+                expected_lexemes.insert(expected_lexemes.end(),
+                                        {"int", var, "=", n1, op, n2, ";"});
+                expected_rows.insert(expected_rows.end(), 7, row);
+            }
+
+            if (rng() % 2 == 0) {
+                code += " // comment " + std::to_string(rng() % 999);
+            }
+            code += "\n";
+        }
+
+        CAPTURE(seed, trial, code);
+        LexerTempFile tf("rand_stream.meow", code);
+        const auto    tokens = lexer.load_file(tf.path);
+
+        REQUIRE(tokens.size() == expected_types.size());
+        uint32_t prev_abs = 0;
+        for (size_t i = 0; i < tokens.size(); ++i) {
+            CHECK(tokens[i].get_type() == expected_types[i]);
+            CHECK(tokens[i].get_lexeme() == expected_lexemes[i]);
+            CHECK(tokens[i].get_pos().row == expected_rows[i]);
+            CHECK(tokens[i].get_pos().column >= 1);
+            if (i > 0) {
+                CHECK(tokens[i].get_pos().abs > prev_abs);
+            }
+            prev_abs = tokens[i].get_pos().abs;
+        }
     }
 }

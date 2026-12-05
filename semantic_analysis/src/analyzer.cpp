@@ -87,7 +87,6 @@ void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& type = source_manager.get(param->ref_type);
 
     lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
-    gl_sym.push_par(std::string(cur_var_name), type.get_lexeme());
 }
 
 void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
@@ -274,6 +273,13 @@ void Analyzer::remb_funcs(AST::UnitDecl* unit) {
             throw vm::semantic_error("that name of func already exists");
 
         gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
+        for (const auto& fkid : func->kids) {
+            if (fkid && fkid->type == AST::NodeType::PARAM_DECL) {
+                auto* p = static_cast<AST::ParamDecl*>(fkid.get());
+                gl_sym.push_par(name.get_lexeme(),
+                                source_manager.get(p->ref_type).get_lexeme());
+            }
+        }
     }
 }
 

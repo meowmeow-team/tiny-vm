@@ -206,6 +206,7 @@ void Parser::parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
         }
 
         parse_func_assign(idx, cstmt);
+        return;
     }
 
     if (type == TokenType::KEYWORD_RET) {
@@ -519,6 +520,9 @@ void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
                 decl.kids.push_back(std::move(arg));
                 return;
             }
+            throw vm::syntax_error(
+                "expected ',' or ')' after argument in func call",
+                token.get_pos().row, token.get_pos().column);
         } else {
             if (type != TokenType::IDENTIFIER) {
                 if (token.get_lexeme() == ")") {

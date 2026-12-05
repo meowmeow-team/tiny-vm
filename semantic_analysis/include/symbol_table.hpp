@@ -46,6 +46,13 @@ class SymbolTable {
 
         return it->second;
     }
+    
+    T& get(const std::string& name) {
+        auto it = src.find(name);
+        if (it == src.end())
+            throw vm::semantic_error("failed to get unknown name of var");
+        return it->second;
+    }
 
     bool contains(const std::string& name) const {
         auto it = src.find(name);
