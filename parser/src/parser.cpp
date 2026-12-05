@@ -1,6 +1,7 @@
 #include "../include/parser.hpp"
 
 #include "../../core/exception.hpp"
+using namespace AST;
 
 std::unordered_map<std::string, uint8_t> Parser::pratt_priorities = {
     {"=", 1}, {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5},
@@ -185,6 +186,11 @@ void Parser::parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
 
         throw vm::syntax_error("unknown keyword in block", token.get_pos().row,
                                token.get_pos().column);
+    }
+
+    if (type == TokenType::KEYWORD_RET) {
+        parse_ret(idx, cstmt);
+        return;
     }
 
     if (token.get_type() == TokenType::KEYWORD_TYPE ||
@@ -388,9 +394,82 @@ void Parser::parse_while(uint32_t& idx, AST::CompoundStmt& cstmt) {
 }
 
 void Parser::parse_for(uint32_t& idx, AST::CompoundStmt& cstmt) {
-    throw vm::syntax_error("for is not implemented yet",
-                           source_manager.get(idx).get_pos().row,
-                           source_manager.get(idx).get_pos().column);
+    idx++; 
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != "(")
+        throw vm::syntax_error("expected '(' after for", 
+            source_manager.get(idx).get_pos().row, source_manager.get(idx).get_pos().column);
+    idx++;
+
+    auto for_node = std::make_unique<AST::ForStmt>();
+
+    AST::CompoundStmt init_block;
+    parse_func_assign(idx, init_block); 
+    
+    if (!init_block.kids.empty()) {
+        for_node->kids.push_back(std::move(init_block.kids[0]));
+    } else {
+        for_node->kids.push_back(nullptr);
+    }
+    auto condition = pratt_parse(idx, 0);
+    for_node->kids.push_back(std::move(condition));
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != ";")
+        throw vm::syntax_error("expected ';' after for condition", 
+            source_manager.get(idx).get_pos().row, source_manager.get(idx).get_pos().column);
+    idx++; 
+
+    auto step_assign = std::make_unique<AST::AssignStmt>();
+    auto ref_var = std::make_unique<AST::RefVarDecl>();
+    ref_var->ref_idx = idx++;
+    step_assign->kids.push_back(std::move(ref_var));
+
+    if (source_manager.get(idx).get_lexeme() != "=")
+        throw vm::syntax_error("expected '=' in for step", 
+            source_manager.get(idx).get_pos().row, source_manager.get(idx).get_pos().column);
+    idx++; 
+    auto step_expr = pratt_parse(idx, 0);
+    step_assign->kids.push_back(std::move(step_expr));
+
+    for_node->kids.push_back(std::move(step_assign));
+
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != ")")
+        throw vm::syntax_error("expected ')' after for step", 
+            source_manager.get(idx).get_pos().row, source_manager.get(idx).get_pos().column);
+    idx++; 
+    auto body = parse_block(idx);
+    for_node->kids.push_back(std::move(body));
+
+    cstmt.kids.push_back(std::move(for_node));
+}
+
+void Parser::parse_ret(uint32_t& idx, AST::CompoundStmt& cstmt) {
+    auto ret = std::make_unique<AST::RetStmt>();
+    idx++;
+    check_eof(idx);
+    
+    const auto& val = source_manager.get(idx);
+    if (val.get_type() == TokenType::IDENTIFIER) {
+        auto ref = std::make_unique<AST::RefVarDecl>();
+        ref->ref_idx = idx++;
+        ret->kids.push_back(std::move(ref));
+    } else if (val.get_type() == TokenType::NUMBER) {
+        auto lit = std::make_unique<AST::IntLiteralDecl>();
+        lit->ref_idx = idx++;
+        ret->kids.push_back(std::move(lit));
+    } else {
+        throw vm::syntax_error("invalid return value", val.get_pos().row, val.get_pos().column);
+    }
+    
+    check_eof(idx);
+    if (source_manager.get(idx).get_lexeme() != ";")
+        throw vm::syntax_error("expected ';' after return", 0, 0);
+    idx++;
+    
+    cstmt.kids.push_back(std::move(ret));
 }
 
 void Parser::check_eof(uint32_t idx) {

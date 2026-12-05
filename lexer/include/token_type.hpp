@@ -13,5 +13,6 @@ enum class TokenType {
     STRING_LITERAL,
     DOT,
     SEMICOLON,
-    UNKNOWN
+    UNKNOWN,
+    KEYWORD_RET
 };

@@ -36,6 +36,7 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::src = {
     {"bool", TokenType::KEYWORD_TYPE},
     {"byte", TokenType::KEYWORD_TYPE},
     {"int", TokenType::KEYWORD_TYPE},
+    {"return", TokenType::KEYWORD_RET},
     {"char", TokenType::KEYWORD_TYPE},
     {"float", TokenType::KEYWORD_TYPE},
     {"double", TokenType::KEYWORD_TYPE},

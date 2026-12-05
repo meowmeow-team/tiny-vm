@@ -7,10 +7,10 @@
 #include "source_manager.hpp"
 
 int main(void) {
-    const char* path = getenv("HOME");
-    std::string fr =
-        std::string(path) + "/Documents/projects/tiny-vm/code_example";
-
+    // const char* path = getenv("HOME");
+    // std::string fr =
+    //     std::string(path) + "/Documents/projects/tiny-vm/code";
+    std::string fr = "code.meow";
     Logger log;
     log.enable_log_shell();
 

@@ -30,4 +30,8 @@ class Analyzer {
     void                     remb_funcs(AST::UnitDecl* unit);
     const SymbolTable::Meta& find_ref_meta(const Token& name,
                                            SymbolTable& table) const;
+    void process_if(AST::IfStmt* stmt, SymbolTable& table);
+    void process_while(AST::WhileStmt* stmt, SymbolTable& table);
+    void process_for(AST::ForStmt* stmt, SymbolTable& table);
+        void process_ret_stmt(AST::RetStmt* stmt, SymbolTable& table);
 };

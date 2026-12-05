@@ -20,7 +20,8 @@ enum NodeType {
     BINARY_OPERATION,  // 9
     IF_STMT,
     WHILE_STMT,
-    FOR_STMT, //12
+    RET_STMT,
+    FOR_STMT, //13
 };
 
 struct Node {
@@ -124,6 +125,10 @@ struct WhileStmt : public Node {
 // kids[3] - CompoundStmt
 struct ForStmt : public Node {
     ForStmt();
+};
+
+struct RetStmt : public Node {
+    RetStmt();
 };
 
 };  // namespace AST

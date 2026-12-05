@@ -88,6 +88,18 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymbolTable& table) {
                 process_assign_decl(static_cast<AST::AssignStmt*>(kid.get()),
                                     table);
                 break;
+            case AST::IF_STMT:
+                process_if(static_cast<AST::IfStmt*>(kid.get()), table);
+                break;
+            case AST::WHILE_STMT:
+                process_while(static_cast<AST::WhileStmt*>(kid.get()), table);
+                break;
+            case AST::FOR_STMT:
+                process_for(static_cast<AST::ForStmt*>(kid.get()), table);
+                break;
+            case AST::RET_STMT:
+                process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), table);
+                break;
             default:
                 throw vm::semantic_error(
                     "failed to process body: unknown type");
@@ -224,4 +236,49 @@ const SymbolTable::Meta& Analyzer::find_ref_meta(const Token& name,
     }
 
     return table.get(name.get_lexeme());
+}
+
+void Analyzer::process_if(AST::IfStmt* stmt, SymbolTable& table) {
+
+    process_expression(stmt->kids[0].get(), table, SymbolTable::Type::INT);
+
+    if (stmt->kids[1]) {
+        process_body(static_cast<AST::CompoundStmt*>(stmt->kids[1].get()), table);
+    }
+}
+
+void Analyzer::process_while(AST::WhileStmt* stmt, SymbolTable& table) {
+    process_expression(stmt->kids[0].get(), table, SymbolTable::Type::INT);
+    if (stmt->kids[1]) {
+        process_body(static_cast<AST::CompoundStmt*>(stmt->kids[1].get()), table);
+    }
+}
+
+void Analyzer::process_for(AST::ForStmt* stmt, SymbolTable& table) {
+    if (stmt->kids[0]) {
+        process_assign_decl(static_cast<AST::AssignStmt*>(stmt->kids[0].get()), table);
+    }
+
+    if (stmt->kids[1]) {
+        process_expression(stmt->kids[1].get(), table, SymbolTable::Type::INT);
+    }
+
+    if (stmt->kids[2]) {
+        process_assign_decl(static_cast<AST::AssignStmt*>(stmt->kids[2].get()), table);
+    }
+
+    if (stmt->kids[3]) {
+        process_body(static_cast<AST::CompoundStmt*>(stmt->kids[3].get()), table);
+    }
+}
+
+void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymbolTable& table) {
+    if (stmt->kids.empty()) return;
+    const auto& kid = stmt->kids[0];
+    if (kid->type == AST::REF_VAR_DECL) {
+        const auto& name = source_manager.get(kid->ref_idx);
+        find_ref_meta(name, table); 
+    } else if (kid->type == AST::INT_LITERAL_DECL) {
+        // Литерал всегда будет нормик
+    }
 }
