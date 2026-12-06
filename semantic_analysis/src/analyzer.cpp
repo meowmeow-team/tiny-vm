@@ -345,12 +345,11 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
         throw vm::semantic_error(
             "failed to find ref var meta: there is no such var");
 
-    std::cout << "lol" << std::endl;
-
     return gl_sym.vrs.get(name.get_lexeme()).type;
 }
 
 const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
+    if (is_murrspace) return find_func_meta(cur_ms_name, name);
     return gl_sym.fncs.get(name);
 }
 
