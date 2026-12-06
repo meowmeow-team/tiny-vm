@@ -6,7 +6,9 @@ CodeGen::CodeGen(SourceManager& source_manager)
     : source_manager(source_manager),
       cur_is_func(false),
       cur_meta{},
-      next_arg(0) {}
+      next_arg(0),
+      is_murrspace(false),
+      cur_ms("") {}
 
 Chunk CodeGen::gen(AST::Node* node) {
     if (!node) throw vm::codegen_error("failed to gen: node is nullptr");
@@ -28,6 +30,9 @@ void CodeGen::gen_generic(AST::Node* node) {
     switch (node->type) {
         case AST::UNIT_DECL:
             gen_unit(static_cast<AST::UnitDecl*>(node));
+            break;
+        case AST::MURRSPACE_DECL:
+            gen_murrspace(static_cast<AST::MurrspaceDecl*>(node));
             break;
         case AST::COMPOUND_STMT:
             gen_compound(static_cast<AST::CompoundStmt*>(node));
@@ -63,6 +68,15 @@ void CodeGen::gen_unit(AST::UnitDecl* unit) {
     }
 }
 
+void CodeGen::gen_murrspace(AST::MurrspaceDecl* decl) {
+    is_murrspace = true;
+    cur_ms = source_manager.get(decl->ref_idx).get_lexeme();
+
+    gen_compound(static_cast<AST::CompoundStmt*>(decl->kids[0].get()));
+
+    is_murrspace = false;
+}
+
 void CodeGen::gen_compound(AST::CompoundStmt* stmt) {
     for (const auto& kid : stmt->kids) {
         if (!kid) continue;
@@ -74,8 +88,10 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     cur_is_func = true;
     cur_meta = {};
 
-    const auto& name = source_manager.get(func->ref_idx);
-    chunk.byte_code.push_func(name.get_lexeme());
+    const auto& raw_name = source_manager.get(func->ref_idx);
+    std::string name = raw_name.get_lexeme();
+    if (is_murrspace) name = name + "$" + cur_ms;
+    chunk.byte_code.push_func(name);
 
     for (const auto& kiddo : func->kids) {
         if (!kiddo) continue;
@@ -115,10 +131,13 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
         }
     }
 
-    const auto& name = source_manager.get(decl->ref_idx);
+    const auto& raw_name = source_manager.get(decl->ref_idx);
+    std::string name = raw_name.get_lexeme();
+    if (decl->has_namespace)
+        name = name + "$" + source_manager.get(decl->ref_ns).get_lexeme();
 
     auto reg = claim_reg();
-    auto opt = chunk.byte_code.find_func(name.get_lexeme());
+    auto opt = chunk.byte_code.find_func(name);
     if (!opt) throw vm::codegen_error("fail;ed to find func name");
 
     Opcode opcode = dest_reg ? Opcode::CALL : Opcode::CALL_DISCARD;

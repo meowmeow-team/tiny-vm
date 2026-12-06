@@ -22,6 +22,9 @@ class CodeGen {
    private:
     SourceManager& source_manager;
 
+    bool        is_murrspace;
+    std::string cur_ms;
+
     bool      cur_is_func;
     ScopeMeta cur_meta;
     Chunk     chunk;
@@ -32,6 +35,7 @@ class CodeGen {
     void gen_generic(AST::Node* node);
 
     void gen_unit(AST::UnitDecl* unit);
+    void gen_murrspace(AST::MurrspaceDecl* decl);
     void gen_compound(AST::CompoundStmt* stmt);
     void gen_func(AST::FunctionDecl* func);
     void gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg);
