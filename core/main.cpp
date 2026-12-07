@@ -7,11 +7,17 @@
 #include "../vm/include/vm.hpp"
 #include "logger.hpp"
 #include "source_manager.hpp"
+#include "../optimizer/include/constant_folding.hpp"
 
-int main(void) {
+int main(int argc, char* argv[]) {
     // const char* path = getenv("HOME");
     // std::string fr = std::string(path) + "/tiny-vm/code.meow";
+    bool enable_opt = true;
     std::string fr = "code.meow";
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "--no-opt") enable_opt = false;
+        else fr = argv[i];
+    }
 
     Logger log;
     log.enable_log_shell();
@@ -32,8 +38,13 @@ int main(void) {
 
     Analyzer analyzer(src);
     analyzer.process_unit(&ast);
+    if (enable_opt) {
+        ConstantFoldingPass optimizer(src);
+        optimizer.run(ast);
+        std::cout << "folded nodes: " << optimizer.get_folded_count() << "\n";
+    }
 
-    CodeGen codegen(src);
+    CodeGen codegen(src, &analyzer.get_var_usage());
     auto    chunk = codegen.gen(&ast);
     std::cout << chunk << std::endl;
 

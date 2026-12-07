@@ -24,7 +24,8 @@ enum NodeType {
     WHILE_STMT,
     FOR_STMT,
     RET_STMT, 
-    CHAR_LITERAL_DECL // 16
+    CHAR_LITERAL_DECL, // 16
+    UNARY_OPERATION
 };
 
 struct Node {
@@ -150,6 +151,10 @@ struct RetStmt : public Node {
 
 struct CharLiteralDecl : public Node {
     CharLiteralDecl();
+};
+
+struct UnaryOperation : public Node {
+    UnaryOperation();
 };
 
 };  // namespace AST

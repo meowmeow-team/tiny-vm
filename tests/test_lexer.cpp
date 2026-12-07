@@ -142,7 +142,7 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
 
     SECTION("Tokenizing error on invalid random symbols") {
         std::vector<std::string> invalid_symbols = {"@", "$", "#",
-                                                    "`", "~", "§"};
+                                                    "`", "§"};
         for (const auto& sym : invalid_symbols) {
             std::string   code = "int x = " + sym + ";";
             LexerTempFile tf("invalid.meow", code);
@@ -182,10 +182,23 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
         CHECK(tokens[12].get_lexeme() == ">=");
     }
 
-    SECTION("Single invalid operator chars (!, &, |) throw tokenizing_error") {
-        for (const std::string& bad : {"!", "&", "|"}) {
-            LexerTempFile tf("bad_op.meow", "int x = a " + bad + " b;");
-            REQUIRE_THROWS_AS(lexer.load_file(tf.path), vm::tokenizing_error);
+    SECTION("Unary and bitwise operators (!, ~, &, |, ^) with and without spaces") {
+        for (const std::string& code :
+             {"int x = !a & b | c ^ ~d;", "int x=!a&b|c^~d;"}) {
+            LexerTempFile tf("bitwise_ops.meow", code);
+            auto          tokens = lexer.load_file(tf.path);
+
+            REQUIRE(tokens.size() == 13);
+            CHECK(tokens[3].get_type() == TokenType::OPERATOR);
+            CHECK(tokens[3].get_lexeme() == "!");
+            CHECK(tokens[5].get_type() == TokenType::OPERATOR);
+            CHECK(tokens[5].get_lexeme() == "&");
+            CHECK(tokens[7].get_type() == TokenType::OPERATOR);
+            CHECK(tokens[7].get_lexeme() == "|");
+            CHECK(tokens[9].get_type() == TokenType::OPERATOR);
+            CHECK(tokens[9].get_lexeme() == "^");
+            CHECK(tokens[10].get_type() == TokenType::OPERATOR);
+            CHECK(tokens[10].get_lexeme() == "~");
         }
     }
 

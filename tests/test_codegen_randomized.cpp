@@ -55,17 +55,17 @@ struct MeowTempFile {
     }
 };
 
-Chunk compile_source(const std::string& code) {
-    MeowTempFile file(code);
-    Lexer        lexer;
-    auto         tokens = lexer.load_file(file.path.string());
+Chunk compile_source(const std::string& code, bool use_reg_alloc = true) {
+    MeowTempFile  file(code);
+    Lexer         lexer;
+    auto          tokens = lexer.load_file(file.path.string());
     SourceManager sm(std::move(tokens));
     Logger        logger;
     Parser        parser(sm, logger);
     auto          unit = parser.parse_unit("codegen_test");
     Analyzer      analyzer(sm);
     analyzer.process_unit(&unit);
-    CodeGen codegen(sm);
+    CodeGen codegen(sm, use_reg_alloc ? &analyzer.get_var_usage() : nullptr);
     return codegen.gen(&unit);
 }
 
@@ -107,6 +107,10 @@ TEST_CASE("CodeGen: Opcode string conversion and invalid opcode handling",
         {Opcode::ARG_GL, "ARG_GL"},
         {Opcode::ARG_CONST, "ARG_CONST"},
         {Opcode::CALL_DISCARD, "CALL_DISCARD"},
+        {Opcode::BIT_AND, "BIT_AND"},
+        {Opcode::BIT_OR, "BIT_OR"},
+        {Opcode::BIT_XOR, "BIT_XOR"},
+        {Opcode::BIT_NOT, "BIT_NOT"},
     });
 
     for (const auto& [op, name] : expected) {
@@ -265,7 +269,7 @@ TEST_CASE("CodeGen: randomized local declarations, reassignments and return",
         code += "}\n";
 
         CAPTURE(seed, trial, code);
-        auto chunk = compile_source(code);
+        auto chunk = compile_source(code, false);
         auto& bc = chunk.byte_code;
 
         REQUIRE(bc.find_func("meow").has_value());
@@ -348,13 +352,27 @@ TEST_CASE("CodeGen: register limit (32 max) and multi-function reset",
         REQUIRE_NOTHROW(compile_source(code));
     }
 
-    SECTION("33 local variables exceed register limit") {
+    SECTION("33 simultaneously live local variables exceed register limit") {
         std::string code = "int meow() {\n";
         for (int i = 0; i < 33; ++i) {
             code += "    int v" + std::to_string(i) + " = 1;\n";
         }
-        code += "    return v0;\n}\n";
+        code += "    return v0";
+        for (int i = 1; i < 33; ++i) {
+            code += " + v" + std::to_string(i);
+        }
+        code += ";\n}\n";
         REQUIRE_THROWS_AS(compile_source(code), vm::codegen_error);
+    }
+
+    SECTION("60 dead/sequential local variables fit into 32 registers") {
+        std::string code = "int meow() {\n";
+        for (int i = 0; i < 60; ++i) {
+            code += "    int v" + std::to_string(i) + " = " +
+                    std::to_string(i % 200) + ";\n";
+        }
+        code += "    return v59;\n}\n";
+        REQUIRE_NOTHROW(compile_source(code));
     }
 
     SECTION("Parameters consume registers and reset per function") {
@@ -595,5 +613,40 @@ TEST_CASE("CodeGen: randomized bytecode invariants on expressions and calls",
             }
         }
         CHECK(call_count == 1);
+    }
+}
+
+TEST_CASE("CodeGen: bitwise and unary operators",
+          "[codegen][bitwise][unary]") {
+    SECTION("Generates BIT_AND, BIT_OR, BIT_XOR for &, |, ^") {
+        const auto ops = std::to_array<std::pair<std::string, Opcode>>({
+            {"&", Opcode::BIT_AND},
+            {"|", Opcode::BIT_OR},
+            {"^", Opcode::BIT_XOR},
+        });
+
+        for (const auto& [lex, expected_op] : ops) {
+            const std::string code =
+                "int meow() { int a = 5; int b = 10; int r = a " + lex +
+                " b; return r; }";
+            auto  chunk = compile_source(code);
+            auto& bc = chunk.byte_code;
+
+            REQUIRE(bc.get_size() >= 3);
+            CHECK(bc.get_ins(2).opcode == expected_op);
+            CHECK(bc.get_ins(2).rd == 2);
+            CHECK(bc.get_ins(2).rs1 == 0);
+            CHECK(bc.get_ins(2).rs2 == 1);
+        }
+    }
+
+    SECTION("Generates BIT_NOT for unary ~") {
+        auto  chunk = compile_source("int meow() { int a = 5; int r = ~a; return r; }");
+        auto& bc = chunk.byte_code;
+
+        REQUIRE(bc.get_size() >= 2);
+        CHECK(bc.get_ins(1).opcode == Opcode::BIT_NOT);
+        CHECK(bc.get_ins(1).rd == 1);
+        CHECK(bc.get_ins(1).rs1 == 0);
     }
 }

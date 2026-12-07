@@ -11,7 +11,7 @@ class SourceManager {
     const std::vector<Token>& get_src() const noexcept;
     const Token&              get(uint32_t idx) const;
     const uint32_t            size() const noexcept;
-
+    uint32_t push(Token token);
    private:
     std::vector<Token> tokens;
 };

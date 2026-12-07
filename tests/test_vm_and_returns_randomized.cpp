@@ -89,7 +89,7 @@ int run_meow_source(const std::string& code) {
     auto          unit = parser.parse_unit("e2e_test");
     Analyzer      analyzer(sm);
     analyzer.process_unit(&unit);
-    CodeGen codegen(sm);
+    CodeGen codegen(sm, &analyzer.get_var_usage());
     auto    chunk = codegen.gen(&unit);
     return run_chunk_and_get_exit_code(std::move(chunk));
 }
@@ -938,5 +938,274 @@ TEST_CASE("E2E: randomized multi-function call chains preserve caller variables"
 
         CAPTURE(seed, trial, a, b, code);
         CHECK(run_meow_source(code) == a * 2 + b);
+    }
+}
+
+
+TEST_CASE("VM: randomized bitwise ops (BIT_AND, BIT_OR, BIT_XOR, BIT_NOT)",
+          "[vm][bitwise][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    const std::array<Opcode, 4> ops = {Opcode::BIT_AND, Opcode::BIT_OR,
+                                       Opcode::BIT_XOR, Opcode::BIT_NOT};
+
+    for (int trial = 0; trial < 200; ++trial) {
+        Chunk                   chunk;
+        std::array<int32_t, 32> regs{};
+        chunk.byte_code.push_func("meow");
+
+        for (uint8_t r = 0; r < 4; ++r) {
+            const auto val = static_cast<uint8_t>(draw_int(rng, 0, 255));
+            chunk.byte_code.push_ins(Opcode::LOAD_CONST, r, val);
+            regs[r] = val;
+        }
+
+        const auto op = ops[draw_int(rng, 0, static_cast<int>(ops.size() - 1))];
+        const auto rd = static_cast<uint8_t>(draw_int(rng, 4, 31));
+        const auto rs1 = static_cast<uint8_t>(draw_int(rng, 0, 3));
+        const auto rs2 = static_cast<uint8_t>(draw_int(rng, 0, 3));
+
+        int32_t expected = 0;
+        if (op == Opcode::BIT_NOT) {
+            chunk.byte_code.push_ins(Opcode::BIT_NOT, rd, rs1);
+            expected = ~regs[rs1];
+        } else {
+            chunk.byte_code.push_ins(op, rd, rs1, rs2);
+            if (op == Opcode::BIT_AND) expected = regs[rs1] & regs[rs2];
+            else if (op == Opcode::BIT_OR) expected = regs[rs1] | regs[rs2];
+            else expected = regs[rs1] ^ regs[rs2];
+        }
+
+        chunk.byte_code.push_ins(Opcode::RET, rd);
+        chunk.byte_code.push_ins(Opcode::HALT);
+
+        CAPTURE(seed, trial, static_cast<int>(op), regs[rs1], regs[rs2],
+                expected);
+        CHECK(run_chunk_and_get_exit_code(std::move(chunk)) == expected);
+    }
+}
+
+TEST_CASE("E2E: randomized bitwise and unary operators (!, ~, -, +, &, |, ^)",
+          "[e2e][bitwise][unary][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 150; ++trial) {
+        const int32_t     a = draw_int(rng, 0, 200);
+        const int32_t     b = draw_int(rng, 0, 200);
+        const int32_t     c = draw_int(rng, 0, 200);
+        const std::string sp = (trial % 2 == 0) ? "" : " ";
+
+        const std::string code =
+            "int meow() {\n"
+            "    int a = " + std::to_string(a) + ";\n"
+            "    int b = " + std::to_string(b) + ";\n"
+            "    int c = " + std::to_string(c) + ";\n"
+            "    int r1 = a" + sp + "&" + sp + "b" + sp + "|" + sp + "c" + sp +
+            "^" + sp + "a;\n"
+            "    int r2 = ~a + -b + +c + !a + !!b;\n"
+            "    int res = r1 + r2;\n"
+            "    return res;\n"
+            "}\n";
+
+        const int32_t expected_r1 = ((a & b) | (c ^ a));
+        const int32_t expected_r2 =
+            (~a) + (-b) + (+c) + (a == 0 ? 1 : 0) + (b != 0 ? 1 : 0);
+        const int32_t expected = expected_r1 + expected_r2;
+
+        CAPTURE(seed, trial, a, b, c, code, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+}
+
+TEST_CASE("E2E: randomized function call assignments, expressions and nesting",
+          "[e2e][call][assign][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 120; ++trial) {
+        const int  a = draw_int(rng, 1, 40);
+        const int  b = draw_int(rng, 1, 40);
+        const int  c = draw_int(rng, 1, 40);
+        const char ch = static_cast<char>(draw_int(rng, 'A', 'Z'));
+
+        // Тестируем:
+        // 1) int res = func(...);
+        // 2) выражения и литералы в аргументах
+        // 3) вложенный вызов f(x, g(y, z))
+        // 4) forward-вызов функции, объявленной ПОСЛЕ meow()
+        // 5) char-функция с char-аргументом
+        const std::string code =
+            "int mul2(int v) { return v * 2; }\n"
+            "int combine(int x, int y, int z) {\n"
+            "    int tmp = x + y * 3 - z;\n"
+            "    return tmp;\n"
+            "}\n"
+            "int meow() {\n"
+            "    int a = " + std::to_string(a) + ";\n"
+            "    int b = " + std::to_string(b) + ";\n"
+            "    int r1 = combine(a + 1, mul2(b), " + std::to_string(c) + ");\n"
+            "    int r2 = forward_add(r1, mul2(" + std::to_string(a) + "));\n"
+            "    char letter = id_char('" + std::string(1, ch) + "');\n"
+            "    r2 = r2 + 1;\n"
+            "    return r2;\n"
+            "}\n"
+            "int forward_add(int p, int q) { return p + q; }\n"
+            "char id_char(char c) { return c; }\n";
+
+        const int expected_r1 = (a + 1) + (b * 2) * 3 - c;
+        const int expected = expected_r1 + (a * 2) + 1;
+
+        CAPTURE(seed, trial, a, b, c, ch, code, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+}
+
+TEST_CASE("E2E: return value from function call and char return assignment",
+          "[e2e][call][char][assign]") {
+    SECTION("Direct return of function call result") {
+        const std::string code =
+            "int sq(int n) { return n * n; }\n"
+            "int meow() { return sq(9) + sq(4); }\n";
+        CHECK(run_meow_source(code) == 97);
+    }
+
+    SECTION("Char function assignment and return") {
+        const std::string code =
+            "char pick(char a, char b) { return b; }\n"
+            "char meow() {\n"
+            "    char x = 'A';\n"
+            "    char res = pick(x, 'Z');\n"
+            "    return res;\n"
+            "}\n";
+        CHECK(run_meow_source(code) == static_cast<int>('Z'));
+    }
+
+    SECTION("Many sequential calls do not leak registers") {
+        std::string code = "int inc(int x) { return x + 1; }\n"
+                           "int meow() {\n"
+                           "    int acc = 0;\n";
+        for (int i = 0; i < 40; ++i) {
+            code += "    acc = inc(acc);\n";
+        }
+        code += "    return acc;\n}\n";
+        CHECK(run_meow_source(code) == 40);
+    }
+}
+
+TEST_CASE("Call & Assign: semantic and syntax error checks",
+          "[call][assign][errors]") {
+    SECTION("Assigning void function result throws semantic_error") {
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            void nope() { int x = 1; }
+            int meow() { int a = nope(); return a; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Assigning char function to int variable throws semantic_error") {
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            char getc() { return 'A'; }
+            int meow() { int a = getc(); return a; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Wrong literal argument type throws semantic_error") {
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            int f(char c) { return 1; }
+            int meow() { int x = f(42); return x; }
+        )"), vm::semantic_error);
+
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            int f(int n) { return n; }
+            int meow() { int x = f('A'); return x; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Void parameter or variable throws semantic_error") {
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            void f(void x) { int a = 1; }
+            int meow() { return 0; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Malformed call argument lists throw syntax_error") {
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(
+            "int f(int a, int b) { return a; } int meow() { int x = f(1 2); return x; }"),
+            vm::syntax_error);
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(
+            "int f(int a) { return a; } int meow() { int x = f(1, ); return x; }"),
+            vm::syntax_error);
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(
+            "int f(int a) { return a; } int meow() { int x = f(, 1); return x; }"),
+            vm::syntax_error);
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(
+            "int f(int a) { return a; } int meow() { f(a [); return 0; }"),
+            vm::syntax_error);
+    }
+}
+
+TEST_CASE("E2E: register allocation reuses dead registers across 80+ variables",
+          "[e2e][codegen][regalloc][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 80; ++trial) {
+        const int   chain_len = draw_int(rng, 45, 90);
+        int32_t     expected = draw_int(rng, 1, 50);
+        std::string code = "int meow() {\n"
+                           "    int dead0 = 123;\n"
+                           "    int v0 = " + std::to_string(expected) + ";\n";
+
+        for (int i = 1; i <= chain_len; ++i) {
+            if (i % 5 == 0) {
+                code += "    int unused_" + std::to_string(i) + " = " +
+                        std::to_string(draw_int(rng, 0, 200)) + ";\n";
+            }
+
+            const int  delta = draw_int(rng, 1, 10);
+            const bool add = (draw_int(rng, 0, 1) == 0);
+            code += "    int v" + std::to_string(i) + " = v" +
+                    std::to_string(i - 1) + (add ? " + " : " - ") +
+                    std::to_string(delta) + ";\n";
+            expected = add ? (expected + delta) : (expected - delta);
+        }
+
+        code += "    return v" + std::to_string(chain_len) + ";\n}\n";
+
+        CAPTURE(seed, trial, chain_len, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+}
+
+TEST_CASE("E2E: register allocation preserves live vars and unused params",
+          "[e2e][codegen][regalloc][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 60; ++trial) {
+        const int a = draw_int(rng, 1, 40);
+        const int b = draw_int(rng, 1, 40);
+        const int c = draw_int(rng, 1, 40);
+
+        std::string code =
+            "int work(int u0, int keep, int u2) {\n"
+            "    int acc = keep;\n";
+        int32_t expected = b;
+        for (int i = 0; i < 40; ++i) {
+            const int k = draw_int(rng, 1, 5);
+            code += "    int t" + std::to_string(i) + " = acc + " +
+                    std::to_string(k) + ";\n"
+                    "    acc = t" + std::to_string(i) + ";\n";
+            expected += k;
+        }
+        code += "    return acc;\n}\n"
+                "int meow() {\n"
+                "    int res = work(" + std::to_string(a) + ", " +
+                std::to_string(b) + ", " + std::to_string(c) + ");\n"
+                "    return res;\n}\n";
+
+        CAPTURE(seed, trial, a, b, c, expected);
+        CHECK(run_meow_source(code) == expected);
     }
 }

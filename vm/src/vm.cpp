@@ -54,11 +54,15 @@ void VM::verify() const {
             case Opcode::GE:
             case Opcode::AND:
             case Opcode::OR:
+            case Opcode::BIT_AND:
+            case Opcode::BIT_OR:
+            case Opcode::BIT_XOR:
                 check_reg(ins.rd);
                 check_reg(ins.rs1);
                 check_reg(ins.rs2);
                 break;
             case Opcode::MOV:
+            case Opcode::BIT_NOT:
                 check_reg(ins.rd);
                 check_reg(ins.rs1);
                 break;
@@ -206,6 +210,9 @@ void VM::execute() {
                 break;
             case Opcode::CALL_DISCARD:
             case Opcode::CALL: {
+                if (fm_stack.size() >= 1024) {
+                    throw vm::vms_error("call stack overflow");
+                }
                 const bool is_discard = (ins.opcode == Opcode::CALL_DISCARD);
                 Frame      fm_func{ins.rs1, ins.rd, temp_args, is_discard};
                 temp_args.fill(0);
@@ -241,6 +248,18 @@ void VM::execute() {
                     throw vm::vms_error("program halted without return");
                 }
                 return;
+            case Opcode::BIT_AND:
+                regs[ins.rd] = regs[ins.rs1] & regs[ins.rs2];
+                break;
+            case Opcode::BIT_OR:
+                regs[ins.rd] = regs[ins.rs1] | regs[ins.rs2];
+                break;
+            case Opcode::BIT_XOR:
+                regs[ins.rd] = regs[ins.rs1] ^ regs[ins.rs2];
+                break;
+            case Opcode::BIT_NOT:
+                regs[ins.rd] = ~regs[ins.rs1];
+                break;
             default:
                 throw vm::vms_error("unsupported opcode");
         }

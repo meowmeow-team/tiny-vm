@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "../../core/exception.hpp"
 #include "../../core/source_manager.hpp"
 #include "../../parser/include/ast.hpp"
@@ -8,25 +10,36 @@
 
 class CodeGen {
    public:
+    using VarUsageMap =
+        std::unordered_map<std::string, std::unordered_map<std::string, size_t>>;
+
     struct ScopeMeta {
         std::unordered_map<std::string, uint8_t>   src;
         std::unordered_map<uint8_t, VarMeta::Type> types;
-        uint8_t                                    next_reg = 0;
+        std::unordered_map<std::string, size_t>    remaining_uses;
+        std::vector<std::string>                   dead_vars;
+        std::array<bool, 32>                       used_regs{};
     };
 
    public:
-    CodeGen(SourceManager& source_manager);
+    CodeGen(SourceManager&     source_manager,
+            const VarUsageMap* var_usage = nullptr);
 
     Chunk gen(AST::Node* node);
 
    private:
-    SourceManager& source_manager;
+    SourceManager&     source_manager;
+    const VarUsageMap* var_usage;
 
     bool      cur_is_func;
     ScopeMeta cur_meta;
     Chunk     chunk;
 
-    uint8_t next_arg;
+    struct PendingCall {
+        size_t      ins_idx;
+        std::string func_name;
+    };
+    std::vector<PendingCall> pending_calls;
 
    private:
     void gen_generic(AST::Node* node);
@@ -43,12 +56,17 @@ class CodeGen {
     void gen_expression(AST::Node* stmt, VarMeta& var_meta);
 
     uint8_t claim_reg();
+    void    release_reg(uint8_t reg);
+
+    void consume_var(const std::string& name);
+    void flush_dead_vars();
 
     void push_scope_meta(const std::string& name, const std::string& type);
 
     VarMeta       find_var_meta(const std::string& name);
     void          gen_expr_to_reg(AST::Node* stmt, uint8_t target_reg);
-    uint8_t       eval_operand(AST::Node* node);
+    uint8_t       eval_operand(AST::Node* node, bool& is_temp);
+    void          emit_int_const(int64_t val, uint8_t target_reg);
     static Opcode op_to_opcode(std::string_view op);
 
    private:

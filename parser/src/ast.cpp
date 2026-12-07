@@ -66,3 +66,5 @@ ForStmt::ForStmt() : Node(FOR_STMT) {}
 RetStmt::RetStmt() : Node(RET_STMT) {}
 
 CharLiteralDecl::CharLiteralDecl() : Node(CHAR_LITERAL_DECL) {}
+
+UnaryOperation::UnaryOperation() : Node(UNARY_OPERATION) {}

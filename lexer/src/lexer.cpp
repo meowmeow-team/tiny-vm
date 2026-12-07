@@ -19,6 +19,8 @@ bool is_op_char(unsigned char ch) noexcept {
         case '!':
         case '&':
         case '|':
+        case '~':
+        case '^':
             return true;
         default:
             return false;
@@ -104,35 +106,25 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                             tok_type = TokenType::SYMBOL_ASSIGN;
                         }
                         break;
-                    case '!':
-                        if (next == '=') {
-                            len = 2;
-                        } else {
-                            throw vm::tokenizing_error("unknown lexeme: ", "!");
-                        }
+                   case '!':
+                        if (next == '=') len = 2;
                         break;
                     case '<':
                     case '>':
                         if (next == '=') len = 2;
                         break;
                     case '&':
-                        if (next == '&') {
-                            len = 2;
-                        } else {
-                            throw vm::tokenizing_error("unknown lexeme: ", "&");
-                        }
+                        if (next == '&') len = 2;
                         break;
                     case '|':
-                        if (next == '|') {
-                            len = 2;
-                        } else {
-                            throw vm::tokenizing_error("unknown lexeme: ", "|");
-                        }
+                        if (next == '|') len = 2;
                         break;
                     case '+':
                     case '-':
                     case '*':
                     case '/':
+                    case '^':
+                    case '~':
                         break;
                 }
 
