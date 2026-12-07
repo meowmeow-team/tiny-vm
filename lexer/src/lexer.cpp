@@ -1,3 +1,4 @@
+
 #include "../include/lexer.hpp"
 
 #include <cctype>
@@ -69,128 +70,137 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                     lhs, {abs, row, pos + 1}, std::string(1, line[pos])};
                 res.push_back(std::move(token));
 
-            if (c == '"' || (!is_str && holder.is_symbol(line[pos]))) {
-                if (c == '"') is_str = !is_str;
-                if (!is_str && c == '\'') {
-                    if (pos + 2 < line.size() && line[pos + 2] == '\'') {
-                        res.push_back({TokenType::CHAR_LITERAL,
-                                       {abs, static_cast<uint32_t>(row), static_cast<uint32_t>(pos + 1)},
-                                       line.substr(pos, 3)}); 
-                        pos += 3;
-                        abs += 3;
-                        continue;
-                    } else {
-                        throw vm::tokenizing_error("bad char literal", line.substr(pos, 3).c_str());
-                    }
-                }
-                res.push_back({holder.find(line[pos]),
-                               {abs, static_cast<uint32_t>(row),
-                                static_cast<uint32_t>(pos + 1)},
-                               std::string(1, line[pos])});
-                pos++;
-                abs++;
-                continue;
-            }
-
-            if (lhs == TokenType::OPERATOR) {
-                std::string f = std::string(1, c);
-                if (pos + 1 < line.size()) {
-                    TokenType rhs = holder.is_symbol(line[pos + 1]);
-                    if (rhs == TokenType::OPERATOR) {
-                        f += line[pos + 1];
-                        pos++;
-                    }
-            if (!is_str && is_op_char(c)) {
-                const char next =
-                    (pos + 1 < line.size()) ? line[pos + 1] : '\0';
-                size_t    len = 1;
-                TokenType tok_type = TokenType::OPERATOR;
-
-                switch (c) {
-                    case '=':
-                        if (next == '=') {
-                            len = 2;
+                if (c == '"' || (!is_str && holder.is_symbol(line[pos]))) {
+                    if (c == '"') is_str = !is_str;
+                    if (!is_str && c == '\'') {
+                        if (pos + 2 < line.size() && line[pos + 2] == '\'') {
+                            res.push_back({TokenType::CHAR_LITERAL,
+                                           {abs, static_cast<uint32_t>(row),
+                                            static_cast<uint32_t>(pos + 1)},
+                                           line.substr(pos, 3)});
+                            pos += 3;
+                            abs += 3;
+                            continue;
                         } else {
-                            tok_type = TokenType::SYMBOL_ASSIGN;
+                            throw vm::tokenizing_error(
+                                "bad char literal",
+                                line.substr(pos, 3).c_str());
                         }
-                        break;
-                   case '!':
-                        if (next == '=') len = 2;
-                        break;
-                    case '<':
-                    case '>':
-                        if (next == '=') len = 2;
-                        break;
-                    case '&':
-                        if (next == '&') len = 2;
-                        break;
-                    case '|':
-                        if (next == '|') len = 2;
-                        break;
-                    case '+':
-                    case '-':
-                    case '*':
-                    case '/':
-                    case '^':
-                    case '~':
-                        break;
-                }
-
-                Token token(lhs, {abs, row, pos + 1}, f);
-                res.push_back(std::move(token));
-
-                pos++;
-                abs++;
-                continue;
-            }
-
-            if (lhs == TokenType::STRING_SYMBOL ||
-                lhs == TokenType::CHAR_LITERAL) {
-                continue;
-            }
-
-            uint32_t start = pos;
-            while (pos < line.size()) {
-                const char cur = line[pos];
-                if (std::isspace(cur) ||
-                    holder.is_symbol(cur) != TokenType::UNKNOWN) {
-                    // end of whole word
-
-                    if (pos == start)
-                        throw vm::tokenizing_error("unexpected type of symbol",
-                                                   std::to_string(row).c_str());
-
-                    std::string word = line.substr(start, pos - start);
-                    auto        type = holder.is_keyword(word);
-                    if (type == TokenType::UNKNOWN) {
-                        std::cout << "row: " << row << " col: " << pos + 1
-                                  << std::endl;
-                        throw vm::tokenizing_error("unknown type of lexeme",
-                                                   word.c_str());
                     }
-
-                    Token token(type, {abs, row, start + 1}, word);
-                    res.push_back(std::move(token));
-
-                    abs += word.size();
-                    break;
+                    res.push_back({holder.find(line[pos]),
+                                   {abs, static_cast<uint32_t>(row),
+                                    static_cast<uint32_t>(pos + 1)},
+                                   std::string(1, line[pos])});
+                    pos++;
+                    abs++;
+                    continue;
                 }
 
-                pos++;
+                if (lhs == TokenType::OPERATOR) {
+                    std::string f = std::string(1, c);
+                    if (pos + 1 < line.size()) {
+                        TokenType rhs = holder.is_symbol(line[pos + 1]);
+                        if (rhs == TokenType::OPERATOR) {
+                            f += line[pos + 1];
+                            pos++;
+                        }
+                        if (!is_str && is_op_char(c)) {
+                            const char next =
+                                (pos + 1 < line.size()) ? line[pos + 1] : '\0';
+                            size_t    len = 1;
+                            TokenType tok_type = TokenType::OPERATOR;
+
+                            switch (c) {
+                                case '=':
+                                    if (next == '=') {
+                                        len = 2;
+                                    } else {
+                                        tok_type = TokenType::SYMBOL_ASSIGN;
+                                    }
+                                    break;
+                                case '!':
+                                    if (next == '=') len = 2;
+                                    break;
+                                case '<':
+                                case '>':
+                                    if (next == '=') len = 2;
+                                    break;
+                                case '&':
+                                    if (next == '&') len = 2;
+                                    break;
+                                case '|':
+                                    if (next == '|') len = 2;
+                                    break;
+                                case '+':
+                                case '-':
+                                case '*':
+                                case '/':
+                                case '^':
+                                case '~':
+                                    break;
+                            }
+
+                            Token token(lhs, {abs, row, pos + 1}, f);
+                            res.push_back(std::move(token));
+
+                            pos++;
+                            abs++;
+                            continue;
+                        }
+
+                        if (lhs == TokenType::STRING_SYMBOL ||
+                            lhs == TokenType::CHAR_LITERAL) {
+                            continue;
+                        }
+
+                        uint32_t start = pos;
+                        while (pos < line.size()) {
+                            const char cur = line[pos];
+                            if (std::isspace(cur) ||
+                                holder.is_symbol(cur) != TokenType::UNKNOWN) {
+                                // end of whole word
+
+                                if (pos == start)
+                                    throw vm::tokenizing_error(
+                                        "unexpected type of symbol",
+                                        std::to_string(row).c_str());
+
+                                std::string word =
+                                    line.substr(start, pos - start);
+                                auto type = holder.is_keyword(word);
+                                if (type == TokenType::UNKNOWN) {
+                                    std::cout << "row: " << row
+                                              << " col: " << pos + 1
+                                              << std::endl;
+                                    throw vm::tokenizing_error(
+                                        "unknown type of lexeme", word.c_str());
+                                }
+
+                                Token token(type, {abs, row, start + 1}, word);
+                                res.push_back(std::move(token));
+
+                                abs += word.size();
+                                break;
+                            }
+
+                            pos++;
+                        }
+
+                        continue;
+                    }
+                }
+
+                return res;
             }
 
-            continue;
-        }
-    }
+            size_t Lexer::get_files_lexed() const noexcept {
+                return files_lexed;
+            }
 
-    return res;
-}
-
-size_t Lexer::get_files_lexed() const noexcept { return files_lexed; }
-
-void Lexer::check_for_meow(const std::string& path) {
-    static const std::string suffix = ".meow";
-    if (path.size() < suffix.size() ||
-        path.compare(path.size() - suffix.size(), suffix.size(), suffix) != 0)
-        throw vm::io_error("WHERE IS .MEOW");
-}
+            void Lexer::check_for_meow(const std::string& path) {
+                static const std::string suffix = ".meow";
+                if (path.size() < suffix.size() ||
+                    path.compare(path.size() - suffix.size(), suffix.size(),
+                                 suffix) != 0)
+                    throw vm::io_error("WHERE IS .MEOW");
+            }

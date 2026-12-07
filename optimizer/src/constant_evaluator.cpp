@@ -123,8 +123,8 @@ int64_t ConstantEvaluator::evaluate_operation(const std::string& op,
     }
     if (op == "==") return (left == right) ? 1 : 0;
     if (op == "!=") return (left != right) ? 1 : 0;
-    if (op == "<")  return (left < right)  ? 1 : 0;
-    if (op == ">")  return (left > right)  ? 1 : 0;
+    if (op == "<") return (left < right) ? 1 : 0;
+    if (op == ">") return (left > right) ? 1 : 0;
     if (op == "<=") return (left <= right) ? 1 : 0;
     if (op == ">=") return (left >= right) ? 1 : 0;
     if (op == "&&") return (left != 0 && right != 0) ? 1 : 0;
@@ -134,7 +134,6 @@ int64_t ConstantEvaluator::evaluate_operation(const std::string& op,
     if (op == "^") return left ^ right;
     throw std::invalid_argument("Unsupported binary operator: " + op);
 }
-
 
 int64_t ConstantEvaluator::evaluate_unary(const std::string& op,
                                           int64_t            value) const {

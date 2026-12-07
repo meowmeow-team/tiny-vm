@@ -3,11 +3,11 @@
 #include "../../core/exception.hpp"
 
 std::unordered_map<std::string, uint8_t> Parser::pratt_priorities = {
-    {"=", 1},  {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5}, {">", 5},
-    {"<=", 5}, {">=", 5}, {"+", 6},  {"-", 6},  {"*", 7},  {"/", 7}};
-    {"||", 2}, {"&&", 3}, {"|", 4},  {"^", 5},  {"&", 6},
-    {"==", 7}, {"!=", 7}, {"<", 8},  {">", 8},  {"<=", 8},
-    {">=", 8}, {"+", 9},  {"-", 9},  {"*", 10}, {"/", 10}};
+    {"=", 1},  {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5},
+    {">", 5},  {"<=", 5}, {">=", 5}, {"+", 6},  {"-", 6},  {"*", 7},
+    {"/", 7},  {"||", 2}, {"&&", 3}, {"|", 4},  {"^", 5},  {"&", 6},
+    {"==", 7}, {"!=", 7}, {"<", 8},  {">", 8},  {"<=", 8}, {">=", 8},
+    {"+", 9},  {"-", 9},  {"*", 10}, {"/", 10}};
 
 Parser::Parser(SourceManager& source_manager, Logger& logger)
     : source_manager(source_manager), logger(logger) {}
@@ -647,8 +647,9 @@ void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
             continue;
         }
 
-        throw vm::syntax_error("expected ',' or ')' after argument in func call",
-                               sep.get_pos().row, sep.get_pos().column);
+        throw vm::syntax_error(
+            "expected ',' or ')' after argument in func call",
+            sep.get_pos().row, sep.get_pos().column);
     }
 
     throw vm::syntax_error("unexpected end of file while parsing func args", 0,

@@ -5,7 +5,8 @@
 
 #include "exception.hpp"
 
-ShellHandler::ShellHandler() : file_path(""), is_debug(false) {}
+ShellHandler::ShellHandler()
+    : file_path(""), is_debug(false), enable_opt(true) {}
 
 void ShellHandler::handle_tag(const std::string& arg) {
     if (arg.size() < 3 || arg[1] != '-')
@@ -16,6 +17,8 @@ void ShellHandler::handle_tag(const std::string& arg) {
         send_help_desu();
     } else if (fi == "debug_on") {
         is_debug = true;
+    } else if (fi == "opt_off") {
+        enable_opt = false;
     } else {
         throw vm::shell_error("unknown tag");
     }
@@ -42,4 +45,5 @@ void ShellHandler::send_help_desu() {
     std::cout << " --help -> send this message" << std::endl;
     std::cout << " --debug_on -> enable debug loggin into the shell"
               << std::endl;
+    std::cout << " --opt_off -> disable meowc optimizations" << std::endl;
 }

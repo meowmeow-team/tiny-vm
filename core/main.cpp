@@ -2,6 +2,7 @@
 
 #include "../codegen/include/codegen.hpp"
 #include "../lexer/include/lexer.hpp"
+#include "../optimizer/include/constant_folding.hpp"
 #include "../parser/include/parser.hpp"
 #include "../semantic_analysis/include/analyzer.hpp"
 #include "../vm/include/vm.hpp"
@@ -52,7 +53,7 @@ int main(int argc, char* argv[]) {
 
     Analyzer analyzer(src);
     analyzer.process_unit(&ast);
-    if (enable_opt) {
+    if (shell.enable_opt) {
         ConstantFoldingPass optimizer(src);
         optimizer.run(ast);
         std::cout << "folded nodes: " << optimizer.get_folded_count() << "\n";

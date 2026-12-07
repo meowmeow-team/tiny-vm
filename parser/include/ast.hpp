@@ -25,9 +25,7 @@ enum NodeType {
     WHILE_STMT,
     FOR_STMT,  // 15
     RET_STMT,
-    FOR_STMT,
-    RET_STMT, 
-    CHAR_LITERAL_DECL, // 16
+    CHAR_LITERAL_DECL,
     UNARY_OPERATION
 };
 

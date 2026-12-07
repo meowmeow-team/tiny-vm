@@ -4,7 +4,8 @@
 
 #include "../../core/exception.hpp"
 
-VM::VM() : out(nullptr), chunk(), func_nesting(0), cur_fm(nullptr), ret_value() {}
+VM::VM()
+    : out(nullptr), chunk(), func_nesting(0), cur_fm(nullptr), ret_value() {}
 
 VM::VM(Chunk chunk)
     : out(nullptr),
