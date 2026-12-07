@@ -56,5 +56,7 @@ class CodeGen {
     static Opcode op_to_opcode(std::string_view op);
 
    private:
+    void gen_msl_func(const std::string& name);
+
     static std::any convert_lexeme(const Token& type, Token* value);
 };

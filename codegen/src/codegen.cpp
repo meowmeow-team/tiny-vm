@@ -137,9 +137,7 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
     if (decl->has_namespace) {
         const auto& ms = source_manager.get(decl->ref_ns);
         if (ms.get_lexeme() == msl::msl_name) {
-            auto   reg = claim_reg();
-            Opcode opcode = msl::get_opcode(name);
-            chunk.byte_code.push_ins(opcode, reg);
+            gen_msl_func(name);
             return;
         }
         name = name + "$" + source_manager.get(decl->ref_ns).get_lexeme();
@@ -315,6 +313,17 @@ VarMeta CodeGen::find_var_meta(const std::string& name) {
     auto type = cur_meta.types.find(it->second);
 
     return VarMeta(VarMeta::LOCAL, type->second, it->second);
+}
+
+void CodeGen::gen_msl_func(const std::string& name) {
+    auto opcode = msl::get_opcode(name);
+    switch (opcode) {
+        case Opcode::PRINT:
+            chunk.byte_code.push_ins(opcode);
+            break;
+        default:
+            throw vm::codegen_error("unknown msl func");
+    }
 }
 
 std::any CodeGen::convert_lexeme(const Token& type, Token* value) {
