@@ -173,6 +173,11 @@ void VM::execute() {
             }
             case Opcode::CALL:
                 break;
+            case Opcode::PRINT:
+                if (out) {
+                    *out << static_cast<int>(temp_args[0]) << '\n';
+                }
+                break;
             case Opcode::RET: {
                 if (fm_stack.size() == 1) {
                     // means entry point

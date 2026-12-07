@@ -1,6 +1,7 @@
 #include "../include/codegen.hpp"
 
 #include "../../core/exception.hpp"
+#include "../../core/msl.hpp"
 
 CodeGen::CodeGen(SourceManager& source_manager)
     : source_manager(source_manager),
@@ -133,8 +134,16 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
 
     const auto& raw_name = source_manager.get(decl->ref_idx);
     std::string name = raw_name.get_lexeme();
-    if (decl->has_namespace)
+    if (decl->has_namespace) {
+        const auto& ms = source_manager.get(decl->ref_ns);
+        if (ms.get_lexeme() == msl::msl_name) {
+            auto   reg = claim_reg();
+            Opcode opcode = msl::get_opcode(name);
+            chunk.byte_code.push_ins(opcode, reg);
+            return;
+        }
         name = name + "$" + source_manager.get(decl->ref_ns).get_lexeme();
+    }
 
     auto reg = claim_reg();
     auto opt = chunk.byte_code.find_func(name);

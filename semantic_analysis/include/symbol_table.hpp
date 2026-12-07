@@ -55,6 +55,8 @@ enum Type { INT, CHAR, VOID };
 enum Group { VARIABLE, FUNCTION };
 
 struct Var {
+    Var() = default;
+    Var(Type type, Group group) : type(type), group(group) {}
     Type  type;   // type of variable
     Group group;  // just indentifier of the class, instead of static_cast or
                   // typeid
@@ -63,6 +65,9 @@ struct Var {
 struct Func : public Var {
     // @type - here its a returning value of function
     // @group - same
+    Func() = default;
+    Func(Type type, Group group, const std::vector<Type> pars)
+        : Var(type, group), pars(pars) {}
     std::vector<Type> pars;  // parameters amount and their types
 };
 

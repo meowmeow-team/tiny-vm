@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "../../core/exception.hpp"
+#include "../../core/msl.hpp"
 
 Analyzer::Analyzer(SourceManager& source_manager)
     : source_manager(source_manager),
@@ -244,7 +245,13 @@ void Analyzer::process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym) {
     semantic::Func func;
     if (decl->has_namespace) {
         const auto& ms = source_manager.get(decl->ref_ns);
-        func = find_func_meta(ms.get_lexeme(), name.get_lexeme());
+        if (ms.get_lexeme() == msl::msl_name) {
+            if (!msl::contains(name.get_lexeme()))
+                throw vm::semantic_error("failed to find func in the msl");
+            func = msl::get(name.get_lexeme());
+        } else {
+            func = find_func_meta(ms.get_lexeme(), name.get_lexeme());
+        }
     } else {
         func = find_func_meta(name.get_lexeme());
     }
@@ -317,9 +324,7 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
         throw vm::semantic_error("expected the compount for murrspace");
 
     gl_sym.push_ms(ms.get_lexeme());
-    std::cout << "ms: " << ms.get_lexeme() << std::endl;
 
-    std::cout << "size: " << decl->kids[0]->kids.size() << std::endl;
     for (const auto& kid : decl->kids[0]->kids) {
         if (!kid) continue;
         if (kid->type != AST::FUNC_DECL)
@@ -330,7 +335,6 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
         const auto& name = source_manager.get(func->ref_idx);
         const auto& type = source_manager.get(func->ref_type);
 
-        std::cout << "func: " << name.get_lexeme() << std::endl;
         gl_sym.push_fn_ms(ms.get_lexeme(), name.get_lexeme(),
                           type.get_lexeme());
     }
