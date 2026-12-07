@@ -31,6 +31,7 @@ add_library(core STATIC
     core/logger.cpp
     core/exception.cpp
     core/source_manager.cpp
+    core/shell_handler.cpp
 )
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_compile_features(core PUBLIC cxx_std_23)
@@ -66,6 +67,14 @@ target_link_libraries(tiny-vm PRIVATE
     optimizer
     codegen-module
     virtual-machine
+)
+
+
+add_custom_command(
+    TARGET tiny-vm POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/code.meow"
+        "$<TARGET_FILE_DIR:tiny-vm>/code.meow"
 )
 
 if(BUILD_TESTING)
