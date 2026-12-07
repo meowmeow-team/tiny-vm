@@ -15,7 +15,7 @@ class ConstantEvaluator {
 
    private:
     const SourceManager& source;
-
+    int64_t evaluate_unary(const std::string& op, int64_t value) const;
     int64_t evaluate_operation(const std::string& op, int64_t left,
                                int64_t right) const;
 };

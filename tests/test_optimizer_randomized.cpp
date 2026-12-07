@@ -11,9 +11,19 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 #include "constant_evaluator.hpp"
 #include "parser.hpp"
+#include "analyzer.hpp"
+#include "codegen.hpp"
+#include "constant_folding.hpp"
+#include "lexer.hpp"
+#include "logger.hpp"
+#include "vm.hpp"
 
 namespace {
 
@@ -249,7 +259,7 @@ TEST_CASE("Optimizer: randomized nonconstant expressions and invalid nodes",
     const auto seed = Catch::getSeed();
     Random rng(seed);
     constexpr std::array ops{'+', '-', '*', '/'};
-    constexpr std::array unsupported_ops{'%', '<', '>', '^', '&', '|'};
+    constexpr std::array unsupported_ops{'%', '?', '@'};
 
     for (int trial = 0; trial < trials; ++trial) {
         const auto value = draw(rng, 1, 1000);
@@ -347,5 +357,160 @@ TEST_CASE("Optimizer: evaluates randomized expressions parsed from tokens",
         const auto& assignment = body->kids.front();
         REQUIRE(assignment->kids.size() == 2);
         CHECK(ConstantEvaluator(source).evaluate(assignment->kids[1].get()) == expected);
+    }
+}
+
+
+TEST_CASE("Optimizer: randomized comparisons, logic, bitwise and unary ops",
+          "[optimizer][logic][bitwise][unary][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    auto eval_bin_str = [](const std::string& op, Integer lhs, Integer rhs) {
+        Expression expr;
+        auto       l = expr.literal(lhs);
+        auto       r = expr.literal(rhs);
+        auto       node = std::make_unique<AST::BinaryOperation>();
+        node->ref_idx = static_cast<uint32_t>(expr.tokens.size());
+        expr.append(TokenType::OPERATOR, op);
+        node->kids.push_back(std::move(l));
+        node->kids.push_back(std::move(r));
+        return expr.evaluate(node.get());
+    };
+
+    auto eval_un = [](const std::string& op, Integer val) {
+        Expression expr;
+        auto       operand = expr.literal(val);
+        auto       node = std::make_unique<AST::UnaryOperation>();
+        node->ref_idx = static_cast<uint32_t>(expr.tokens.size());
+        expr.append(TokenType::OPERATOR, op);
+        node->kids.push_back(std::move(operand));
+        return expr.evaluate(node.get());
+    };
+
+    for (int trial = 0; trial < trials; ++trial) {
+        const auto a = draw(rng, -50, 50);
+        const auto b = draw(rng, -50, 50);
+        CAPTURE(seed, trial, a, b);
+
+        // Сравнения и логика
+        CHECK(eval_bin_str("==", a, b) == (a == b ? 1 : 0));
+        CHECK(eval_bin_str("!=", a, b) == (a != b ? 1 : 0));
+        CHECK(eval_bin_str("<",  a, b) == (a <  b ? 1 : 0));
+        CHECK(eval_bin_str(">",  a, b) == (a >  b ? 1 : 0));
+        CHECK(eval_bin_str("<=", a, b) == (a <= b ? 1 : 0));
+        CHECK(eval_bin_str(">=", a, b) == (a >= b ? 1 : 0));
+        CHECK(eval_bin_str("&&", a, b) == (a != 0 && b != 0 ? 1 : 0));
+        CHECK(eval_bin_str("||", a, b) == (a != 0 || b != 0 ? 1 : 0));
+
+        // Побитовые операции
+        CHECK(eval_bin_str("&", a, b) == (a & b));
+        CHECK(eval_bin_str("|", a, b) == (a | b));
+        CHECK(eval_bin_str("^", a, b) == (a ^ b));
+
+        // Унарные операции
+        CHECK(eval_un("+", a) == a);
+        CHECK(eval_un("-", a) == -a);
+        CHECK(eval_un("!", a) == (a == 0 ? 1 : 0));
+        CHECK(eval_un("~", a) == ~a);
+    }
+
+    // Граничный случай: -INT64_MIN -> overflow_error
+    CHECK_THROWS_AS(eval_un("-", min_int), std::overflow_error);
+}
+
+TEST_CASE("Optimizer: ConstantFoldingPass folds AST and preserves VM result",
+          "[optimizer][folding][pipeline][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    struct OptTempFile {
+        std::filesystem::path path;
+        explicit OptTempFile(const std::string& content) {
+            static uint64_t counter = 0;
+            const auto stamp =
+                std::chrono::steady_clock::now().time_since_epoch().count();
+            path = std::filesystem::temp_directory_path() /
+                   ("tiny_vm_opt_" + std::to_string(stamp) + "_" +
+                    std::to_string(++counter) + ".meow");
+            std::ofstream out(path, std::ios::binary);
+            out << content;
+        }
+        ~OptTempFile() {
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
+    };
+
+    auto run_pipeline = [](const std::string& code, bool enable_opt,
+                           size_t* out_ins_count = nullptr,
+                           size_t* out_folded = nullptr) -> int {
+        OptTempFile   file(code);
+        Lexer         lexer;
+        auto          tokens = lexer.load_file(file.path.string());
+        SourceManager sm(std::move(tokens));
+        Logger        logger;
+        Parser        parser(sm, logger);
+        auto          unit = parser.parse_unit("opt_e2e");
+        Analyzer      analyzer(sm);
+        analyzer.process_unit(&unit);
+
+        if (enable_opt) {
+            ConstantFoldingPass pass(sm);
+            pass.run(unit);
+            if (out_folded) *out_folded = pass.get_folded_count();
+        }
+
+        CodeGen codegen(sm, &analyzer.get_var_usage());
+        auto    chunk = codegen.gen(&unit);
+        if (out_ins_count) *out_ins_count = chunk.byte_code.get_size();
+
+        VM                 vm(std::move(chunk));
+        std::ostringstream oss;
+        vm.enable_logging(&oss);
+        vm.run();
+
+        const std::string marker = "program ended with exit code: ";
+        const auto        log_str = oss.str();
+        const auto        pos = log_str.rfind(marker);
+        REQUIRE(pos != std::string::npos);
+        return std::stoi(log_str.substr(pos + marker.size()));
+    };
+
+    for (int trial = 0; trial < 80; ++trial) {
+        const auto a = draw(rng, 1, 10);
+        const auto b = draw(rng, 1, 10);
+        const auto c = draw(rng, 1, 10);
+        const auto x = draw(rng, 0, 50);
+
+        const std::string code =
+            "int meow() {\n"
+            "    int x = " + std::to_string(x) + ";\n"
+            "    int c1 = " + std::to_string(a) + " * " + std::to_string(b) +
+            " + " + std::to_string(c) + ";\n"
+            "    int c2 = !" + std::to_string(a % 2) + " || " +
+            std::to_string(a) + " <= " + std::to_string(b) + ";\n"
+            "    int c3 = " + std::to_string(a) + " & " + std::to_string(b) +
+            " | " + std::to_string(c) + " ^ " + std::to_string(a) + ";\n"
+            "    int c4 = ~0 + " + std::to_string(c) + ";\n"
+            "    int neg = -" + std::to_string(c) + ";\n"
+            "    int res = c1 + c2 + c3 + c4 + neg + x - -x + ~x;\n"
+            "    return res;\n"
+            "}\n";
+
+        size_t    ins_no_opt = 0, ins_opt = 0, folded = 0;
+        const int res_no_opt = run_pipeline(code, false, &ins_no_opt);
+        const int res_opt = run_pipeline(code, true, &ins_opt, &folded);
+
+        CAPTURE(seed, trial, code, ins_no_opt, ins_opt, folded);
+        CHECK(res_opt == res_no_opt);
+        CHECK(folded >= 5);
+        CHECK(ins_opt < ins_no_opt);
+    }
+
+    SECTION("Division by zero is not folded and still fails in VM") {
+        const std::string div_zero =
+            "int meow() { int x = 10 / 0; return x; }";
+        REQUIRE_THROWS_AS(run_pipeline(div_zero, true), vm::vms_error);
     }
 }

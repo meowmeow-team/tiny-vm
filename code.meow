@@ -23,3 +23,7 @@ int meow(){
     return b;
 }
 
+char meow() {
+    char letter = 'Z';
+    return letter;
+}

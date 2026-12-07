@@ -34,7 +34,12 @@ enum class Opcode : uint8_t {
     CALL_DISCARD,  // without any assign operation to result of func
     RET,
     PRINT,
-    HALT
+    HALT,
+    // bitwise
+    BIT_AND,  // &
+    BIT_OR,   // |
+    BIT_XOR,  // ^
+    BIT_NOT,  // ~
 };
 
 namespace opcode {

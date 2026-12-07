@@ -7,6 +7,28 @@
 
 #include "../../core/exception.hpp"
 
+namespace {
+bool is_op_char(unsigned char ch) noexcept {
+    switch (ch) {
+        case '=':
+        case '+':
+        case '-':
+        case '*':
+        case '/':
+        case '<':
+        case '>':
+        case '!':
+        case '&':
+        case '|':
+        case '~':
+        case '^':
+            return true;
+        default:
+            return false;
+    }
+}
+}  // namespace
+
 Lexer::Lexer() : holder(), files_lexed(0) {}
 
 std::vector<Token> Lexer::load_file(const std::string& path) {
@@ -47,6 +69,24 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                     lhs, {abs, row, pos + 1}, std::string(1, line[pos])};
                 res.push_back(std::move(token));
 
+            if (c == '"' || (!is_str && holder.is_symbol(line[pos]))) {
+                if (c == '"') is_str = !is_str;
+                if (!is_str && c == '\'') {
+                    if (pos + 2 < line.size() && line[pos + 2] == '\'') {
+                        res.push_back({TokenType::CHAR_LITERAL,
+                                       {abs, static_cast<uint32_t>(row), static_cast<uint32_t>(pos + 1)},
+                                       line.substr(pos, 3)}); 
+                        pos += 3;
+                        abs += 3;
+                        continue;
+                    } else {
+                        throw vm::tokenizing_error("bad char literal", line.substr(pos, 3).c_str());
+                    }
+                }
+                res.push_back({holder.find(line[pos]),
+                               {abs, static_cast<uint32_t>(row),
+                                static_cast<uint32_t>(pos + 1)},
+                               std::string(1, line[pos])});
                 pos++;
                 abs++;
                 continue;
@@ -60,6 +100,40 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                         f += line[pos + 1];
                         pos++;
                     }
+            if (!is_str && is_op_char(c)) {
+                const char next =
+                    (pos + 1 < line.size()) ? line[pos + 1] : '\0';
+                size_t    len = 1;
+                TokenType tok_type = TokenType::OPERATOR;
+
+                switch (c) {
+                    case '=':
+                        if (next == '=') {
+                            len = 2;
+                        } else {
+                            tok_type = TokenType::SYMBOL_ASSIGN;
+                        }
+                        break;
+                   case '!':
+                        if (next == '=') len = 2;
+                        break;
+                    case '<':
+                    case '>':
+                        if (next == '=') len = 2;
+                        break;
+                    case '&':
+                        if (next == '&') len = 2;
+                        break;
+                    case '|':
+                        if (next == '|') len = 2;
+                        break;
+                    case '+':
+                    case '-':
+                    case '*':
+                    case '/':
+                    case '^':
+                    case '~':
+                        break;
                 }
 
                 Token token(lhs, {abs, row, pos + 1}, f);

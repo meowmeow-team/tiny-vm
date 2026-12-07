@@ -9,8 +9,11 @@
 class Analyzer {
    public:
     Analyzer(SourceManager& source_manager);
+    using VarUsageMap =
+        std::unordered_map<std::string, std::unordered_map<std::string, size_t>>;
 
-    void process_unit(AST::UnitDecl* unit);
+    void               process_unit(AST::UnitDecl* unit);
+    const VarUsageMap& get_var_usage() const noexcept;
 
    private:
     SourceManager& source_manager;
@@ -19,6 +22,7 @@ class Analyzer {
     bool        is_murrspace;
     std::string cur_ms_name;
 
+    VarUsageMap    var_usage;
     std::string cur_var_name;
     bool        is_var_decl;
 
@@ -36,8 +40,11 @@ class Analyzer {
     void process_expression(AST::Node* node, SymHandler& lc_sym,
                             semantic::Type type);
 
-    void process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym);
+    semantic::Type process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym);
     void process_ret_stmt(AST::RetStmt* stmt, SymHandler& table);
+    void process_if(AST::IfStmt* stmt, SymHandler& lc_sym);
+    void process_while(AST::WhileStmt* stmt, SymHandler& lc_sym);
+    void process_for(AST::ForStmt* stmt, SymHandler& lc_sym);
 
     void                  remb_funcs(AST::UnitDecl* unit);
     void                  save_func(AST::FunctionDecl* func);

@@ -22,6 +22,7 @@
 #include "parser.hpp"
 #include "source_manager.hpp"
 #include "symbol_table.hpp"
+#include "sym_handler.hpp"
 
 namespace {
 
@@ -80,59 +81,58 @@ void analyze_tokens(std::vector<Token> tokens) {
 
 } // namespace
 
-TEST_CASE("SymbolTable: stores and searches typed symbols", "[semantic][symbol_table]") {
-    SymbolTable global(true);
-    SymbolTable local(false);
-    const SymbolTable::Meta var{SymbolTable::INT, SymbolTable::VARIABLE};
-    const SymbolTable::Meta func{SymbolTable::VOID, SymbolTable::FUNCTION};
+TEST_CASE("SymbolTable: stores and searches typed symbols",
+          "[semantic][symbol_table]") {
+    SymbolTable<semantic::Var>  vars;
+    SymbolTable<semantic::Func> funcs;
+    const semantic::Var  var{semantic::Type::INT, semantic::Group::VARIABLE};
+    const semantic::Func func{{semantic::Type::VOID, semantic::Group::FUNCTION}, {}};
 
-    REQUIRE(global.is_global());
-    REQUIRE_FALSE(local.is_global());
-    REQUIRE_FALSE(global.contains("counter"));
+    REQUIRE_FALSE(vars.contains("counter"));
 
-    global.push("counter", var);
-    global.push("start", func);
+    vars.push("counter", var);
+    funcs.push("start", func);
 
-    CHECK(global.contains("counter"));
-    CHECK(global.contains("counter", SymbolTable::INT));
-    CHECK(global.contains("counter", SymbolTable::VARIABLE));
-    CHECK(global.contains("counter", var));
-    CHECK_FALSE(global.contains("counter", SymbolTable::CHAR));
-    CHECK_FALSE(global.contains("counter", SymbolTable::FUNCTION));
-    CHECK(global.get("counter") == var);
-    CHECK(global.get("start") == func);
-    CHECK_FALSE(local.contains("counter"));
+    CHECK(vars.contains("counter"));
+    CHECK(vars.get("counter").type == semantic::Type::INT);
+    CHECK(vars.get("counter").group == semantic::Group::VARIABLE);
+
+    CHECK(funcs.contains("start"));
+    CHECK(funcs.get("start").type == semantic::Type::VOID);
+    CHECK(funcs.get("start").group == semantic::Group::FUNCTION);
+    CHECK_FALSE(vars.contains("start"));
 }
 
-TEST_CASE("SymbolTable: rejects invalid insertions and missing symbols", "[semantic][symbol_table]") {
-    SymbolTable table(false);
-    const SymbolTable::Meta var{SymbolTable::INT, SymbolTable::VARIABLE};
+TEST_CASE("SymbolTable: rejects duplicates and missing symbols",
+          "[semantic][symbol_table]") {
+    SymbolTable<semantic::Var> table;
+    const semantic::Var var{semantic::Type::INT, semantic::Group::VARIABLE};
 
-    REQUIRE_THROWS_AS(table.push("", var), vm::symbol_table_error);
-    REQUIRE_THROWS_AS(table.get("missing"), vm::symbol_table_error);
+    REQUIRE_THROWS_AS(table.get("missing"), vm::semantic_error);
 
     table.push("x", var);
-    REQUIRE_THROWS_AS(table.push("x", var), vm::symbol_table_error);
+    REQUIRE_THROWS_AS(table.push("x", var), vm::semantic_error);
 }
 
-TEST_CASE("SymbolTable: token-to-type conversion matches current implementation", "[semantic][symbol_table]") {
-    CHECK(SymbolTable::make_type(token(TokenType::KEYWORD_TYPE, "int")) == SymbolTable::INT);
-    CHECK(SymbolTable::make_type(token(TokenType::KEYWORD_TYPE, "char")) == SymbolTable::CHAR);
-    CHECK(SymbolTable::make_type(token(TokenType::KEYWORD_TYPE, "void")) == SymbolTable::VOID);
+TEST_CASE("SymHandler: type conversion and symbol registration",
+          "[semantic][symbol_table]") {
+    CHECK(SymHandler::convert_type("int") == semantic::Type::INT);
+    CHECK(SymHandler::convert_type("char") == semantic::Type::CHAR);
+    CHECK(SymHandler::convert_type("void") == semantic::Type::VOID);
 
-    // At this version float and double are lexer keywords, but not semantic types.
-    REQUIRE_THROWS_AS(SymbolTable::make_type(token(TokenType::KEYWORD_TYPE, "float")),
-                      vm::symbol_table_error);
-    REQUIRE_THROWS_AS(SymbolTable::make_type(token(TokenType::KEYWORD_TYPE, "double")),
-                      vm::symbol_table_error);
-    REQUIRE_THROWS_AS(SymbolTable::make_meta(token(TokenType::IDENTIFIER, "int"),
-                                             SymbolTable::VARIABLE),
-                      vm::symbol_table_error);
+    REQUIRE_THROWS_AS(SymHandler::convert_type("float"), vm::semantic_error);
+    REQUIRE_THROWS_AS(SymHandler::convert_type("double"), vm::semantic_error);
 
-    const auto meta = SymbolTable::make_meta(
-        token(TokenType::KEYWORD_TYPE, "int"), SymbolTable::FUNCTION);
-    CHECK(meta.type == SymbolTable::INT);
-    CHECK(meta.group == SymbolTable::FUNCTION);
+    SymHandler sym;
+    sym.push_vr("x", "int");
+    sym.push_fn("foo", "void");
+    sym.push_par("foo", "int");
+    sym.push_par("foo", "char");
+
+    CHECK(sym.vrs.contains("x"));
+    CHECK(sym.vrs.get("x").type == semantic::Type::INT);
+    REQUIRE(sym.fncs.contains("foo"));
+    CHECK(sym.fncs.get("foo").pars.size() == 2);
 }
 
 TEST_CASE("Analyzer: handles declarations, reassignment and arithmetic", "[semantic][integration][positive]") {
@@ -332,4 +332,91 @@ TEST_CASE("Analyzer: deterministic randomized undeclared references", "[semantic
             "void main() { int x = " + value + "; int y = x + " + missing_name + "; }";
         REQUIRE_THROWS_AS(analyze_source(source), vm::semantic_error);
     }
+}
+
+TEST_CASE("Analyzer: valid function calls with typed arguments",
+          "[semantic][call][positive]") {
+    REQUIRE_NOTHROW(analyze_source(R"(
+        void empty() { int x = 1; }
+        void consume(int a, char b) { int c = a + 1; char d = b; }
+        int meow() {
+            int n = 42;
+            char ch = 'Z';
+            empty();
+            consume(n, ch);
+            return n;
+        }
+    )"));
+}
+
+TEST_CASE("Analyzer: rejects invalid function calls",
+          "[semantic][call][negative]") {
+    SECTION("Call to undeclared function") {
+        REQUIRE_THROWS_AS(analyze_source(R"(
+            int meow() { ghost(); return 0; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Too few arguments") {
+        REQUIRE_THROWS_AS(analyze_source(R"(
+            void f(int a, int b) { int c = a + b; }
+            int meow() { int x = 1; f(x); return x; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Too many arguments") {
+        REQUIRE_THROWS_AS(analyze_source(R"(
+            void f(int a) { int b = a; }
+            int meow() { int x = 1; int y = 2; f(x, y); return x; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Argument type mismatch (char passed as int)") {
+        REQUIRE_THROWS_AS(analyze_source(R"(
+            void f(int a) { int b = a; }
+            int meow() { char c = 'A'; f(c); return 0; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Argument type mismatch (int passed as char)") {
+        REQUIRE_THROWS_AS(analyze_source(R"(
+            void f(char c) { char d = c; }
+            int meow() { int x = 65; f(x); return 0; }
+        )"), vm::semantic_error);
+    }
+
+    SECTION("Undeclared variable passed as argument") {
+        REQUIRE_THROWS_AS(analyze_source(R"(
+            void f(int a) { int b = a; }
+            int meow() { f(missing_var); return 0; }
+        )"), vm::semantic_error);
+    }
+}
+
+TEST_CASE("Analyzer: char literal type checking",
+          "[semantic][char]") {
+    REQUIRE_NOTHROW(analyze_source(R"(
+        char meow() {
+            char a = 'A';
+            char b = a;
+            b = 'Z';
+            return b;
+        }
+    )"));
+
+    REQUIRE_NOTHROW(analyze_source(R"(
+        char meow() { return 'Q'; }
+    )"));
+
+    REQUIRE_THROWS_AS(analyze_source(R"(
+        int meow() { int x = 'A'; return x; }
+    )"), vm::semantic_error);
+
+    REQUIRE_THROWS_AS(analyze_source(R"(
+        int meow() { return 'A'; }
+    )"), vm::semantic_error);
+
+    REQUIRE_THROWS_AS(analyze_source(R"(
+        void meow() { return 'A'; }
+    )"), vm::semantic_error);
 }

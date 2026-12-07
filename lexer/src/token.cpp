@@ -66,6 +66,7 @@ TokenType Token::str_to_type(const std::string& s) noexcept {
         {"SYMBOL_ASSIGN", TokenType::SYMBOL_ASSIGN},
         {"MURRSPACE_SYMBOL", TokenType::MURRSPACE_SYMBOL},
         {"STRING_SYMBOL", TokenType::STRING_SYMBOL},
+        {"CHAR_LITERAL", TokenType::CHAR_LITERAL},
         {"STRING_LITERAL", TokenType::STRING_LITERAL},
         {"CHAR_LITERAL", TokenType::CHAR_LITERAL},
         {"DOT", TokenType::DOT},
