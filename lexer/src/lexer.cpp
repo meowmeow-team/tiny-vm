@@ -19,6 +19,8 @@ bool is_op_char(unsigned char ch) noexcept {
         case '!':
         case '&':
         case '|':
+        case '~':
+        case '^':
             return true;
         default:
             return false;
@@ -69,6 +71,18 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
 
             if (c == '"' || (!is_str && holder.is_symbol(line[pos]))) {
                 if (c == '"') is_str = !is_str;
+                if (!is_str && c == '\'') {
+                    if (pos + 2 < line.size() && line[pos + 2] == '\'') {
+                        res.push_back({TokenType::CHAR_LITERAL,
+                                       {abs, static_cast<uint32_t>(row), static_cast<uint32_t>(pos + 1)},
+                                       line.substr(pos, 3)}); 
+                        pos += 3;
+                        abs += 3;
+                        continue;
+                    } else {
+                        throw vm::tokenizing_error("bad char literal", line.substr(pos, 3).c_str());
+                    }
+                }
                 res.push_back({holder.find(line[pos]),
                                {abs, static_cast<uint32_t>(row),
                                 static_cast<uint32_t>(pos + 1)},
@@ -92,35 +106,25 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
                             tok_type = TokenType::SYMBOL_ASSIGN;
                         }
                         break;
-                    case '!':
-                        if (next == '=') {
-                            len = 2;
-                        } else {
-                            throw vm::tokenizing_error("unknown lexeme: ", "!");
-                        }
+                   case '!':
+                        if (next == '=') len = 2;
                         break;
                     case '<':
                     case '>':
                         if (next == '=') len = 2;
                         break;
                     case '&':
-                        if (next == '&') {
-                            len = 2;
-                        } else {
-                            throw vm::tokenizing_error("unknown lexeme: ", "&");
-                        }
+                        if (next == '&') len = 2;
                         break;
                     case '|':
-                        if (next == '|') {
-                            len = 2;
-                        } else {
-                            throw vm::tokenizing_error("unknown lexeme: ", "|");
-                        }
+                        if (next == '|') len = 2;
                         break;
                     case '+':
                     case '-':
                     case '*':
                     case '/':
+                    case '^':
+                    case '~':
                         break;
                 }
 

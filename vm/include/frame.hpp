@@ -9,7 +9,7 @@ struct Frame {
     uint32_t cur_ins;  // current executing instruction
     uint8_t  ret_reg;  // in what register we should put resulr
 
-    std::array<uint8_t, REG_AMOUNT> regs;  // just regs
+    std::array<int32_t, REG_AMOUNT> regs;  // just regs
 
     bool is_discard;  // returning value is a real value or a fucking garbage
 };

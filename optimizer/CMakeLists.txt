@@ -1,6 +1,7 @@
-
 add_library(optimizer STATIC
+    src/ast_visitor.cpp
     src/constant_evaluator.cpp
+    src/constant_folding.cpp
 )
 
 target_include_directories(optimizer PUBLIC

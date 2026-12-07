@@ -62,10 +62,14 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::src = {
     {"/", TokenType::OPERATOR},
     {"[", TokenType::SYMBOL},
     {"]", TokenType::SYMBOL},
-    {",", TokenType::SYMBOL}};
+    {",", TokenType::SYMBOL},
+    {"!", TokenType::OPERATOR},
+    {"~", TokenType::OPERATOR},
+    {"&", TokenType::OPERATOR},
+    {"|", TokenType::OPERATOR},
+    {"^", TokenType::OPERATOR}};
 
-const std::unordered_set<char> TypeHolder::symbols = {'{', '}', '(', ')', '[',
-                                                      ']', '"', ';', '.', ','};
+const std::unordered_set<char> TypeHolder::symbols = {'{', '}', '(', ')', '[', ']', '"', ';', '.', ',', '\''};
 
 TokenType TypeHolder::find(std::string_view word) noexcept {
     if (word.empty()) return TokenType::UNKNOWN;

@@ -13,7 +13,7 @@ struct SymHandler {
     }
 
     void push_par(const std::string& name, const std::string& type) {
-        auto func = fncs.get(name);
+        auto& func = fncs.get(name);
         func.pars.push_back(convert_type(type));
     }
 

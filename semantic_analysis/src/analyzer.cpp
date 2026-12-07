@@ -7,6 +7,7 @@
 Analyzer::Analyzer(SourceManager& source_manager)
     : source_manager(source_manager),
       gl_sym(),
+      var_usage(),
       cur_var_name(),
       is_var_decl(false),
       cur_func_name() {
@@ -24,6 +25,7 @@ Analyzer::Analyzer(SourceManager& source_manager)
  */
 
 void Analyzer::process_unit(AST::UnitDecl* unit) {
+    var_usage.clear();
     if (!unit) throw vm::semantic_error("ast unit is nullptr");
 
     remb_funcs(unit);  // remembering function names for
@@ -87,7 +89,7 @@ void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& type = source_manager.get(param->ref_type);
 
     lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
-    gl_sym.push_par(std::string(cur_var_name), type.get_lexeme());
+    var_usage[std::string(cur_func_name)].try_emplace(name.get_lexeme(), 0);
 }
 
 void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
@@ -108,6 +110,15 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
             case AST::RET_STMT:
                 process_ret_stmt(static_cast<AST::RetStmt*>(kid.get()), lc_sym);
                 break;
+            case AST::IF_STMT:
+                process_if(static_cast<AST::IfStmt*>(kid.get()), lc_sym);
+                break;
+            case AST::WHILE_STMT:
+                process_while(static_cast<AST::WhileStmt*>(kid.get()), lc_sym);
+                break;
+            case AST::FOR_STMT:
+                process_for(static_cast<AST::ForStmt*>(kid.get()), lc_sym);
+                break;
             default:
                 throw vm::semantic_error(
                     "failed to process body: unknown type");
@@ -118,8 +129,13 @@ void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
 void Analyzer::process_var_decl(AST::VariableDecl* decl, SymHandler& sym) {
     const auto& name = source_manager.get(decl->ref_idx);
     const auto& type = source_manager.get(decl->ref_type);
-
+    if (SymHandler::convert_type(type.get_lexeme()) == semantic::Type::VOID) {
+        throw vm::semantic_error("variable cannot have void type");
+    }
     sym.push_vr(name.get_lexeme(), type.get_lexeme());
+    if (!sym.is_global && !cur_func_name.empty()) {
+        var_usage[std::string(cur_func_name)].try_emplace(name.get_lexeme(), 0);
+    }
 
     cur_var_name = name.get_lexeme();
     is_var_decl = true;
@@ -129,6 +145,9 @@ void Analyzer::process_ref_var_decl(AST::RefVarDecl* decl, SymHandler& sym) {
     const auto& name = source_manager.get(decl->ref_idx);
 
     if (sym.vrs.contains(name.get_lexeme())) {
+        if (!sym.is_global && !cur_func_name.empty()) {
+            var_usage[std::string(cur_func_name)][name.get_lexeme()]++;
+        }
         cur_var_name = name.get_lexeme();
         return;
     }
@@ -182,6 +201,10 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
                 throw vm::semantic_error(
                     "failed to process expression: wrong type of expression");
             break;
+        case AST::CHAR_LITERAL_DECL:
+            if (type != semantic::Type::CHAR)
+                throw vm::semantic_error("wrong type of expression");
+            break;
         case AST::REF_VAR_DECL: {
             AST::RefVarDecl* ref = static_cast<AST::RefVarDecl*>(node);
 
@@ -192,10 +215,15 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
                     "failed to process expression: wrong type of expression");
 
             auto vt = find_ref_meta(name, table);
-            if (vt == type) break;
+            if (vt == type) {
+                if (!table.is_global && table.vrs.contains(name.get_lexeme()) &&
+                    !cur_func_name.empty()) {
+                    var_usage[std::string(cur_func_name)][name.get_lexeme()]++;
+                }
+                break;
+            }
 
             throw vm::semantic_error("failed to process expression: wrong ref");
-            break;
         }
         case AST::BINARY_OPERATION:
             if (node->kids.size() != 2)
@@ -205,53 +233,78 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
             process_expression(node->kids[0].get(), table, type);  // lhs
             process_expression(node->kids[1].get(), table, type);  // rhs
             break;
+        case AST::UNARY_OPERATION:
+            if (node->kids.size() != 1 || !node->kids[0])
+                throw vm::semantic_error(
+                    "failed to process expression: invalid unary op");
+            if (type != semantic::Type::INT)
+                throw vm::semantic_error(
+                    "failed to process expression: unary op requires int");
+
+            process_expression(node->kids[0].get(), table, type);
+            break;
+        case AST::FUNC_CALL_DECL: {
+            auto* call = static_cast<AST::FuncCallDecl*>(node);
+            const semantic::Type ret_type = process_func_call(call, table);
+            if (ret_type == semantic::Type::VOID || ret_type != type) {
+                throw vm::semantic_error(
+                    "failed to process expression: function return type mismatch");
+            }
+            break;
+        }
         default:
             throw vm::semantic_error(
                 "failed to process expression: unknown node type");
     }
 }
 
-void Analyzer::process_func_call(AST::FuncCallDecl* decl, SymHandler& lc_sym) {
+semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
+                                           SymHandler&        lc_sym) {
     const auto& name = source_manager.get(decl->ref_idx);
+    const auto& func = find_func_meta(name.get_lexeme());
 
-    const auto func = find_func_meta(name.get_lexeme());
-    if (func.pars.size() != decl->kids.size())
+    if (func.pars.size() != decl->kids.size()) {
         throw vm::semantic_error(
             "failed to process func call: wrong amount of args");
-
-    for (size_t i = 0; i < func.pars.size(); i++) {
-        const auto& var_name = source_manager.get(decl->kids[i]->ref_idx);
-        auto        type = find_ref_meta(var_name, lc_sym);
-        if (type != func.pars[i])
-            throw vm::semantic_error(
-                "failed to process func call: arg doesnt suit with func decl");
     }
+
+    for (size_t i = 0; i < func.pars.size(); ++i) {
+        AST::Node* arg = decl->kids[i].get();
+        if (!arg) {
+            throw vm::semantic_error("failed to process func call: null arg");
+        }
+
+        if (arg->type == AST::ARG_DECL) {
+            const auto& var_name = source_manager.get(arg->ref_idx);
+            if (find_ref_meta(var_name, lc_sym) != func.pars[i]) {
+                throw vm::semantic_error(
+                    "failed to process func call: arg type mismatch");
+            }
+            if (lc_sym.vrs.contains(var_name.get_lexeme()) &&
+                !cur_func_name.empty()) {
+                var_usage[std::string(cur_func_name)][var_name.get_lexeme()]++;
+            }
+        } else {
+            process_expression(arg, lc_sym, func.pars[i]);
+        }
+    }
+
+    return func.type;
 }
 
 void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymHandler& table) {
-    if (stmt->kids.size() != 1)
+    if (stmt->kids.size() != 1 || !stmt->kids[0]) {
         throw vm::semantic_error(
             "failed to process return stmt: invalid size of kids");
-
-    const auto& kid = stmt->kids[0];
-    const auto& name = source_manager.get(kid->ref_idx);
+    }
 
     const auto& func = find_func_meta(std::string(cur_func_name));
-
-    if (kid->type == AST::INT_LITERAL_DECL) {
-        if (func.type != semantic::Type::INT)
-            throw vm::semantic_error(
-                "failed to process return stmt: invalid return value type");
-    } else if (kid->type == AST::REF_VAR_DECL) {
-        const auto& type =
-            find_ref_meta(source_manager.get(kid->ref_idx), table);
-        if (type != func.type)
-            throw vm::semantic_error(
-                "failed to proccess return stmt: invalid return value type");
-    } else {
+    if (func.type == semantic::Type::VOID) {
         throw vm::semantic_error(
-            "failed to process return stmt: unknown type of return value");
+            "failed to process return stmt: void function cannot return a value");
     }
+
+    process_expression(stmt->kids[0].get(), table, func.type);
 }
 
 void Analyzer::remb_funcs(AST::UnitDecl* unit) {
@@ -259,18 +312,28 @@ void Analyzer::remb_funcs(AST::UnitDecl* unit) {
         if (!kid) throw vm::semantic_error("register funcs: kid is nullptr");
         if (kid->type != AST::NodeType::FUNC_DECL) continue;
 
-        AST::FunctionDecl* func = static_cast<AST::FunctionDecl*>(kid.get());
-
+        auto*       func = static_cast<AST::FunctionDecl*>(kid.get());
         const auto& name = source_manager.get(func->ref_idx);
         const auto& type = source_manager.get(func->ref_type);
 
-        if (gl_sym.fncs.contains(name.get_lexeme()))
+        if (gl_sym.fncs.contains(name.get_lexeme())) {
             throw vm::semantic_error("that name of func already exists");
+        }
 
         gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
+
+        for (const auto& fkid : func->kids) {
+            if (!fkid || fkid->type != AST::NodeType::PARAM_DECL) continue;
+            auto*       param = static_cast<AST::ParamDecl*>(fkid.get());
+            const auto& ptype = source_manager.get(param->ref_type);
+            if (SymHandler::convert_type(ptype.get_lexeme()) ==
+                semantic::Type::VOID) {
+                throw vm::semantic_error("parameter cannot have void type");
+            }
+            gl_sym.push_par(name.get_lexeme(), ptype.get_lexeme());
+        }
     }
 }
-
 const semantic::Type Analyzer::find_ref_meta(const Token& name,
                                              SymHandler&  sym) const {
     if (sym.vrs.contains(name.get_lexeme()))
@@ -280,11 +343,62 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
         throw vm::semantic_error(
             "failed to find ref var meta: there is no such var");
 
-    std::cout << "lol" << std::endl;
-
     return gl_sym.vrs.get(name.get_lexeme()).type;
 }
 
 const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
     return gl_sym.fncs.get(name);
+}
+
+void Analyzer::process_if(AST::IfStmt* stmt, SymHandler& lc_sym) {
+    if (stmt->kids.size() < 2 || !stmt->kids[0] || !stmt->kids[1]) {
+        throw vm::semantic_error("failed to process if: invalid kids");
+    }
+
+    process_expression(stmt->kids[0].get(), lc_sym, semantic::Type::INT);
+
+    SymHandler block_sym = lc_sym;
+    process_body(static_cast<AST::CompoundStmt*>(stmt->kids[1].get()),
+                 block_sym);
+}
+
+void Analyzer::process_while(AST::WhileStmt* stmt, SymHandler& lc_sym) {
+    if (stmt->kids.size() != 2 || !stmt->kids[0] || !stmt->kids[1]) {
+        throw vm::semantic_error("failed to process while: invalid kids");
+    }
+
+    process_expression(stmt->kids[0].get(), lc_sym, semantic::Type::INT);
+
+    SymHandler block_sym = lc_sym;
+    process_body(static_cast<AST::CompoundStmt*>(stmt->kids[1].get()),
+                 block_sym);
+}
+
+void Analyzer::process_for(AST::ForStmt* stmt, SymHandler& lc_sym) {
+    if (stmt->kids.size() != 4) {
+        throw vm::semantic_error("failed to process for: invalid kids");
+    }
+
+    SymHandler loop_sym = lc_sym;
+
+    if (stmt->kids[0]) {
+        process_assign_decl(static_cast<AST::AssignStmt*>(stmt->kids[0].get()),
+                            loop_sym);
+    }
+    if (stmt->kids[1]) {
+        process_expression(stmt->kids[1].get(), loop_sym, semantic::Type::INT);
+    }
+    if (stmt->kids[2]) {
+        process_assign_decl(static_cast<AST::AssignStmt*>(stmt->kids[2].get()),
+                            loop_sym);
+    }
+    if (stmt->kids[3]) {
+        SymHandler body_sym = loop_sym;
+        process_body(static_cast<AST::CompoundStmt*>(stmt->kids[3].get()),
+                     body_sym);
+    }
+}
+
+const Analyzer::VarUsageMap& Analyzer::get_var_usage() const noexcept {
+    return var_usage;
 }

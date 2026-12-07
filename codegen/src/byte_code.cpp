@@ -60,3 +60,8 @@ std::ostream& operator<<(std::ostream& out, const ByteCode& bc) {
 
     return out;
 }
+
+void ByteCode::patch_rs1(size_t idx, uint8_t val) {
+    if (idx >= src.size()) throw vm::byte_code_error("failed to patch ins");
+    src[idx].rs1 = val;
+}

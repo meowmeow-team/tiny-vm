@@ -52,8 +52,13 @@ int main(int argc, char* argv[]) {
 
     Analyzer analyzer(src);
     analyzer.process_unit(&ast);
+    if (enable_opt) {
+        ConstantFoldingPass optimizer(src);
+        optimizer.run(ast);
+        std::cout << "folded nodes: " << optimizer.get_folded_count() << "\n";
+    }
 
-    CodeGen codegen(src);
+    CodeGen codegen(src, &analyzer.get_var_usage());
     auto    chunk = codegen.gen(&ast);
     if (shell.is_debug) std::cout << chunk << std::endl;
 

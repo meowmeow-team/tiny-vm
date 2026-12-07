@@ -285,19 +285,89 @@ TEST_CASE("Parser: rejects malformed while syntax", "[parser][while][errors]") {
     }
 }
 
-TEST_CASE("Parser: for explicitly reports not implemented",
-          "[parser][for][current-limitations]") {
-    REQUIRE_THROWS_AS(parse_words(
-        "void main ( ) { for ( i = 0 ; i < 3 ; i = i + 1 ) { i = 1 ; } }"),
-        vm::syntax_error);
+TEST_CASE("Parser: for produces init, condition, step and body",
+          "[parser][for][ast]") {
+    SECTION("For with variable declaration in init") {
+        const auto result = parse_words(
+            "int meow ( ) { int i = 0 ; "
+            "for ( int j = 0 ; j < 10 ; j = j + 1 ) { i = i + 1 ; } "
+            "return i ; }");
+        const auto& body = function_body(result);
+        REQUIRE(body.kids.size() == 3);
+        REQUIRE(body.kids[1]->type == AST::FOR_STMT);
 
-    try {
-        (void)parse_words(
-            "void main ( ) { for ( i = 0 ; i < 3 ; i = i + 1 ) { i = 1 ; } }");
-        FAIL("The current version must reject an unimplemented for loop");
-    } catch (const vm::syntax_error& error) {
-        CHECK(std::string(error.what()).find("for is not implemented yet") !=
-              std::string::npos);
+        const auto& loop = *body.kids[1];
+        REQUIRE(loop.kids.size() == 4);
+
+        // kids[0]: int j = 0
+        REQUIRE(loop.kids[0]->type == AST::ASSIGN_STMT);
+        REQUIRE(loop.kids[0]->kids[0]->type == AST::VARIABLE_DECL);
+        CHECK(node_lexeme(result, *loop.kids[0]->kids[0]) == "j");
+
+        // kids[1]: j < 10
+        REQUIRE(loop.kids[1]->type == AST::BINARY_OPERATION);
+        CHECK(node_lexeme(result, *loop.kids[1]) == "<");
+
+        // kids[2]: j = j + 1
+        REQUIRE(loop.kids[2]->type == AST::ASSIGN_STMT);
+        REQUIRE(loop.kids[2]->kids[0]->type == AST::REF_VAR_DECL);
+        CHECK(node_lexeme(result, *loop.kids[2]->kids[0]) == "j");
+        REQUIRE(loop.kids[2]->kids[1]->type == AST::BINARY_OPERATION);
+        CHECK(node_lexeme(result, *loop.kids[2]->kids[1]) == "+");
+
+        // kids[3]: { i = i + 1; }
+        REQUIRE(loop.kids[3]->type == AST::COMPOUND_STMT);
+        REQUIRE(loop.kids[3]->kids.size() == 1);
+        CHECK(loop.kids[3]->kids[0]->type == AST::ASSIGN_STMT);
+    }
+
+    SECTION("For with existing variable reassignment in init") {
+        const auto result = parse_words(
+            "void main ( ) { int i = 0 ; "
+            "for ( i = 0 ; i <= 5 ; i = i + 1 ) { } }");
+        const auto& body = function_body(result);
+        REQUIRE(body.kids.size() == 2);
+        REQUIRE(body.kids[1]->type == AST::FOR_STMT);
+        CHECK(body.kids[1]->kids[0]->kids[0]->type == AST::REF_VAR_DECL);
+        CHECK(body.kids[1]->kids[3]->kids.empty());
+    }
+}
+
+TEST_CASE("Parser: rejects malformed for syntax", "[parser][for][errors]") {
+    SECTION("Missing opening parenthesis") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for int i = 0 ; i < 3 ; i = i + 1 ) { } }"),
+            vm::syntax_error);
+    }
+    SECTION("Missing semicolon after condition") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for ( int i = 0 ; i < 3 i = i + 1 ) { } }"),
+            vm::syntax_error);
+    }
+    SECTION("Non-identifier in step LHS") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for ( int i = 0 ; i < 3 ; 123 = 1 ) { } }"),
+            vm::syntax_error);
+    }
+    SECTION("Missing '=' in step") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for ( int i = 0 ; i < 3 ; i + 1 ) { } }"),
+            vm::syntax_error);
+    }
+    SECTION("Empty step") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for ( int i = 0 ; i < 3 ; ) { } }"),
+            vm::syntax_error);
+    }
+    SECTION("Missing closing parenthesis") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for ( int i = 0 ; i < 3 ; i = i + 1 { } }"),
+            vm::syntax_error);
+    }
+    SECTION("Unexpected EOF inside for header") {
+        REQUIRE_THROWS_AS(parse_words(
+            "void main ( ) { for ( int i = 0 ; i < 3 ;"),
+            vm::syntax_error);
     }
 }
 

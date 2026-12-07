@@ -10,3 +10,5 @@ build-release/
 /.cache/
 compile_commands.json
 *.log
+CMakeFiles/
+CMakeCache.txt

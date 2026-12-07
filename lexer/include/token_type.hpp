@@ -12,6 +12,7 @@ enum class TokenType {
     SYMBOL_ASSIGN,
     STRING_SYMBOL,
     STRING_LITERAL,
+    CHAR_LITERAL,
     DOT,
     SEMICOLON,
     UNKNOWN
