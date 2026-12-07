@@ -37,6 +37,8 @@ void UnitDecl::print(UnitDecl* unit) const noexcept {
     }
 }
 
+MurrspaceDecl::MurrspaceDecl() : Node(MURRSPACE_DECL) {}
+
 FunctionDecl::FunctionDecl() : Node(FUNC_DECL), ref_type(0) {}
 
 ParamDecl::ParamDecl() : Node(PARAM_DECL), ref_type(0) {}
@@ -53,7 +55,8 @@ RefVarDecl::RefVarDecl() : Node(REF_VAR_DECL) {}
 
 IntLiteralDecl::IntLiteralDecl() : Node(INT_LITERAL_DECL) {}
 
-FuncCallDecl::FuncCallDecl() : Node(FUNC_CALL_DECL) {}
+FuncCallDecl::FuncCallDecl()
+    : Node(FUNC_CALL_DECL), has_namespace(false), ref_ns(0) {}
 
 BinaryOperation::BinaryOperation() : Node(BINARY_OPERATION) {}
 

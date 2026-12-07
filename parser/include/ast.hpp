@@ -10,18 +10,21 @@ namespace AST {
 enum NodeType {
     BASE,  // 0
     UNIT_DECL,
+    MURRSPACE_DECL,
     FUNC_DECL,
     PARAM_DECL,
-    ARG_DECL,
-    COMPOUND_STMT,  // 5
+    ARG_DECL,  // 5
+    COMPOUND_STMT,
     ASSIGN_STMT,
     VARIABLE_DECL,
     REF_VAR_DECL,
-    INT_LITERAL_DECL,
-    FUNC_CALL_DECL,  // 10
+    INT_LITERAL_DECL,  // 10
+    FUNC_CALL_DECL,
     BINARY_OPERATION,
     IF_STMT,
     WHILE_STMT,
+    FOR_STMT,  // 15
+    RET_STMT,
     FOR_STMT,
     RET_STMT, 
     CHAR_LITERAL_DECL, // 16
@@ -57,6 +60,12 @@ struct UnitDecl : public Node {
     // dumb debug thing
     void print(UnitDecl* unit) const noexcept;
     // TODO delete it then parser is gonna be ready, or make it cooler
+};
+
+// murrspace decl
+// kids are functions and only functions
+struct MurrspaceDecl : public Node {
+    MurrspaceDecl();
 };
 
 // funcition declaration
@@ -113,6 +122,9 @@ struct IntLiteralDecl : public Node {
 // should be able to contain kids like func pars (args)
 struct FuncCallDecl : public Node {
     FuncCallDecl();
+
+    bool     has_namespace;
+    uint32_t ref_ns;
 };
 
 struct BinaryOperation : public Node {

@@ -223,6 +223,13 @@ void VM::execute() {
                 execute();
                 break;
             }
+            case Opcode::CALL:
+                break;
+            case Opcode::PRINT:
+                if (out) {
+                    *out << static_cast<int>(temp_args[0]) << '\n';
+                }
+                break;
             case Opcode::RET: {
                 const int32_t ret_val = regs[ins.rd];
                 const uint8_t dest_reg = fm.ret_reg;

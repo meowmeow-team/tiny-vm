@@ -1,12 +1,16 @@
 #include "../include/codegen.hpp"
 
 #include "../../core/exception.hpp"
+#include "../../core/msl.hpp"
 
 CodeGen::CodeGen(SourceManager& source_manager, const VarUsageMap* var_usage)
     : source_manager(source_manager),
       var_usage(var_usage),
       cur_is_func(false),
       cur_meta{},
+      next_arg(0),
+      is_murrspace(false),
+      cur_ms("") {}
       chunk{},
       pending_calls{} {}
 
@@ -39,6 +43,9 @@ void CodeGen::gen_generic(AST::Node* node) {
     switch (node->type) {
         case AST::UNIT_DECL:
             gen_unit(static_cast<AST::UnitDecl*>(node));
+            break;
+        case AST::MURRSPACE_DECL:
+            gen_murrspace(static_cast<AST::MurrspaceDecl*>(node));
             break;
         case AST::COMPOUND_STMT:
             gen_compound(static_cast<AST::CompoundStmt*>(node));
@@ -73,6 +80,15 @@ void CodeGen::gen_unit(AST::UnitDecl* unit) {
     }
 }
 
+void CodeGen::gen_murrspace(AST::MurrspaceDecl* decl) {
+    is_murrspace = true;
+    cur_ms = source_manager.get(decl->ref_idx).get_lexeme();
+
+    gen_compound(static_cast<AST::CompoundStmt*>(decl->kids[0].get()));
+
+    is_murrspace = false;
+}
+
 void CodeGen::gen_compound(AST::CompoundStmt* stmt) {
     for (const auto& kid : stmt->kids) {
         if (!kid) continue;
@@ -84,6 +100,10 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     cur_is_func = true;
     cur_meta = {};
 
+    const auto& raw_name = source_manager.get(func->ref_idx);
+    std::string name = raw_name.get_lexeme();
+    if (is_murrspace) name = name + "$" + cur_ms;
+    chunk.byte_code.push_func(name);
     const auto& fname = source_manager.get(func->ref_idx).get_lexeme();
     if (var_usage) {
         auto it = var_usage->find(fname);
@@ -160,6 +180,20 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
         }
     }
 
+    const auto& raw_name = source_manager.get(decl->ref_idx);
+    std::string name = raw_name.get_lexeme();
+    if (decl->has_namespace) {
+        const auto& ms = source_manager.get(decl->ref_ns);
+        if (ms.get_lexeme() == msl::msl_name) {
+            gen_msl_func(name);
+            return;
+        }
+        name = name + "$" + source_manager.get(decl->ref_ns).get_lexeme();
+    }
+
+    auto reg = claim_reg();
+    auto opt = chunk.byte_code.find_func(name);
+    if (!opt) throw vm::codegen_error("fail;ed to find func name");
     for (const auto& arg : prepared) {
         chunk.byte_code.push_ins(arg.opcode, arg.operand);
     }
@@ -481,6 +515,17 @@ VarMeta CodeGen::find_var_meta(const std::string& name) {
 
     auto type = cur_meta.types.find(it->second);
     return VarMeta(VarMeta::LOCAL, type->second, it->second);
+}
+
+void CodeGen::gen_msl_func(const std::string& name) {
+    auto opcode = msl::get_opcode(name);
+    switch (opcode) {
+        case Opcode::PRINT:
+            chunk.byte_code.push_ins(opcode);
+            break;
+        default:
+            throw vm::codegen_error("unknown msl func");
+    }
 }
 
 std::any CodeGen::convert_lexeme(const Token& type, Token* value) {

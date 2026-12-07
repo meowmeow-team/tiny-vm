@@ -19,4 +19,7 @@ class Lexer {
     TypeHolder holder;
 
     size_t files_lexed;
+
+   private:
+    void check_for_meow(const std::string& path);
 };

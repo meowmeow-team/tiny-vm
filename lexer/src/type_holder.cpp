@@ -23,7 +23,7 @@ bool is_valid_identifier(std::string_view s) noexcept {
 }
 }  // namespace
 
-const std::unordered_map<std::string_view, TokenType> TypeHolder::src = {
+const std::unordered_map<std::string_view, TokenType> TypeHolder::keywords = {
     {"public", TokenType::KEYWORD},
     {"private", TokenType::KEYWORD},
     {"protected", TokenType::KEYWORD},
@@ -40,6 +40,20 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::src = {
     {"float", TokenType::KEYWORD_TYPE},
     {"double", TokenType::KEYWORD_TYPE},
     {"return", TokenType::KEYWORD_RET},
+    {"murrspace", TokenType::KEYWORD_MURRSPACE}};
+
+const std::unordered_map<char, TokenType> TypeHolder::symbols = {
+    {'{', TokenType::SYMBOL},           {'}', TokenType::SYMBOL},
+    {'(', TokenType::SYMBOL},           {')', TokenType::SYMBOL},
+    {'[', TokenType::SYMBOL},           {']', TokenType::SYMBOL},
+    {'"', TokenType::STRING_SYMBOL},    {'\'', TokenType::CHAR_LITERAL},
+    {';', TokenType::SEMICOLON},        {'.', TokenType::DOT},
+    {',', TokenType::SYMBOL},           {'=', TokenType::SYMBOL_ASSIGN},
+    {'$', TokenType::MURRSPACE_SYMBOL}, {'+', TokenType::OPERATOR},
+    {'-', TokenType::OPERATOR},         {'*', TokenType::OPERATOR},
+    {'/', TokenType::OPERATOR},         {'!', TokenType::OPERATOR},
+    {'<', TokenType::OPERATOR},         {'>', TokenType::OPERATOR},
+    {'&', TokenType::OPERATOR},         {'|', TokenType::OPERATOR}};
     {"=", TokenType::SYMBOL_ASSIGN},
     {"+", TokenType::OPERATOR},
     {"-", TokenType::OPERATOR},
@@ -71,12 +85,12 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::src = {
 
 const std::unordered_set<char> TypeHolder::symbols = {'{', '}', '(', ')', '[', ']', '"', ';', '.', ',', '\''};
 
-TokenType TypeHolder::find(std::string_view word) noexcept {
+TokenType TypeHolder::is_keyword(std::string_view word) noexcept {
     if (word.empty()) return TokenType::UNKNOWN;
     if (is_num(word)) return TokenType::NUMBER;
 
-    auto it = src.find(word);
-    if (it == src.end()) {
+    auto it = keywords.find(word);
+    if (it == keywords.end()) {
         if (!is_valid_identifier(word)) return TokenType::UNKNOWN;
         return TokenType::IDENTIFIER;
     }
@@ -84,11 +98,9 @@ TokenType TypeHolder::find(std::string_view word) noexcept {
     return it->second;
 }
 
-TokenType TypeHolder::find(char c) noexcept {
-    return find(std::string_view(&c, 1));
-}
-
-bool TypeHolder::is_symbol(char c) noexcept {
+TokenType TypeHolder::is_symbol(char c) noexcept {
     auto it = symbols.find(c);
-    return it != symbols.end();
+    if (it == symbols.end()) return TokenType::UNKNOWN;
+
+    return it->second;
 }

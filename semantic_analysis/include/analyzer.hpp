@@ -18,6 +18,10 @@ class Analyzer {
    private:
     SourceManager& source_manager;
     SymHandler     gl_sym;
+
+    bool        is_murrspace;
+    std::string cur_ms_name;
+
     VarUsageMap    var_usage;
     std::string cur_var_name;
     bool        is_var_decl;
@@ -25,6 +29,7 @@ class Analyzer {
     std::string_view cur_func_name;
 
    private:
+    void process_murrspace(AST::MurrspaceDecl* decl);
     void process_func(AST::FunctionDecl* func);
     void process_param(AST::ParamDecl* param, SymHandler& lc_sym);
     void process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym);
@@ -42,7 +47,11 @@ class Analyzer {
     void process_for(AST::ForStmt* stmt, SymHandler& lc_sym);
 
     void                  remb_funcs(AST::UnitDecl* unit);
+    void                  save_func(AST::FunctionDecl* func);
+    void                  save_murrspace_funcs(AST::MurrspaceDecl* decl);
     const semantic::Type  find_ref_meta(const Token& name,
                                         SymHandler&  sym) const;
     const semantic::Func& find_func_meta(const std::string& name) const;
+    const semantic::Func& find_func_meta(const std::string& ms,
+                                         const std::string& name) const;
 };

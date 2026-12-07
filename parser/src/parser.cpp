@@ -3,6 +3,8 @@
 #include "../../core/exception.hpp"
 
 std::unordered_map<std::string, uint8_t> Parser::pratt_priorities = {
+    {"=", 1},  {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5}, {">", 5},
+    {"<=", 5}, {">=", 5}, {"+", 6},  {"-", 6},  {"*", 7},  {"/", 7}};
     {"||", 2}, {"&&", 3}, {"|", 4},  {"^", 5},  {"&", 6},
     {"==", 7}, {"!=", 7}, {"<", 8},  {">", 8},  {"<=", 8},
     {">=", 8}, {"+", 9},  {"-", 9},  {"*", 10}, {"/", 10}};
@@ -16,13 +18,43 @@ AST::UnitDecl Parser::parse_unit(const std::string& file_name) {
 
     uint32_t idx = 0;
     while (idx < source_manager.size()) {
-        std::unique_ptr<AST::FunctionDecl> func = parse_func(idx);
-        if (func) {
-            unit.kids.push_back(std::move(func));
-        }
+        auto node = resolve(idx);
+        unit.kids.push_back(std::move(node));
     }
 
     return unit;
+}
+
+// resolving the problem what exactly are we parsing
+std::unique_ptr<AST::Node> Parser::resolve(uint32_t& idx) {
+    if (idx >= source_manager.size())
+        throw vm::syntax_error("unit decl eof", 0, 0);
+
+    const auto& first = source_manager.get(idx);
+    if (first.get_type() == TokenType::KEYWORD_MURRSPACE) {
+        // murrspace
+        return parse_murrspace(idx);
+    } else if (first.get_type() == TokenType::KEYWORD_TYPE) {
+        // or global var decl or function
+        if (idx + 2 >= source_manager.size())
+            throw vm::syntax_error("incomplete decl", first.get_pos().row,
+                                   first.get_pos().column);
+
+        const auto& as = source_manager.get(idx + 2);
+        if (as.get_type() == TokenType::SYMBOL_ASSIGN ||
+            as.get_type() == TokenType::SEMICOLON) {
+            // global variable
+        }
+        if (as.get_type() == TokenType::SYMBOL) {
+            // function decl
+            return parse_func(idx);
+        }
+    } else if (first.get_type() == TokenType::IDENTIFIER) {
+        // function call
+    }
+
+    throw vm::syntax_error("unexpected shit in the unit parsing",
+                           first.get_pos().row, first.get_pos().column);
 }
 
 std::unique_ptr<AST::FunctionDecl> Parser::parse_func(uint32_t& idx) {
@@ -48,6 +80,22 @@ std::unique_ptr<AST::FunctionDecl> Parser::parse_func(uint32_t& idx) {
     }
 
     return func;
+}
+
+std::unique_ptr<AST::MurrspaceDecl> Parser::parse_murrspace(uint32_t& idx) {
+    auto murrspace = std::make_unique<AST::MurrspaceDecl>();
+
+    idx++;
+    const auto& name = source_manager.get(idx);
+    if (name.get_type() != TokenType::IDENTIFIER)
+        throw vm::syntax_error("expected the name of murrspace",
+                               name.get_pos().row, name.get_pos().column);
+
+    murrspace->ref_idx = idx++;
+    auto body = parse_murrspace_block(idx);
+    murrspace->kids.push_back(std::move(body));
+
+    return murrspace;
 }
 
 // example: int main(
@@ -197,7 +245,7 @@ void Parser::parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
     }
 
     if (type == TokenType::IDENTIFIER) {
-        if (check_func_decl(idx)) {
+        if (check_func_decl(idx) || check_namespace_decl(idx)) {
             // just func calling, like > func();
             parse_func_call(idx, cstmt);
             return;
@@ -292,7 +340,7 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
 // TODO make it possible to call some functions
 std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
                                                uint8_t   priority) {
-    check_eof(idx);                                            
+    check_eof(idx);
     std::unique_ptr<AST::Node> fuck = nullptr;
 
     const auto& token = source_manager.get(idx);
@@ -401,6 +449,30 @@ std::unique_ptr<AST::CompoundStmt> Parser::parse_block(uint32_t& idx) {
             return block;
         }
         parse_func_decl(idx, *block);
+    }
+
+    throw vm::syntax_error("expected '}' to close block", 0, 0);
+}
+
+std::unique_ptr<AST::CompoundStmt> Parser::parse_murrspace_block(
+    uint32_t& idx) {
+    check_eof(idx);
+
+    const auto& sym = source_manager.get(idx++);
+    if (sym.get_lexeme() != "{")
+        throw vm::syntax_error("expected { to start block", sym.get_pos().row,
+                               sym.get_pos().column);
+
+    auto block = std::make_unique<AST::CompoundStmt>();
+
+    while (idx < source_manager.size()) {
+        if (source_manager.get(idx).get_lexeme() == "}") {
+            idx++;
+            return block;
+        }
+
+        auto func = parse_func(idx);
+        block->kids.push_back(std::move(func));
     }
 
     throw vm::syntax_error("expected '}' to close block", 0, 0);
@@ -526,7 +598,16 @@ void Parser::parse_ret(uint32_t& idx, AST::CompoundStmt& cstmt) {
 
 void Parser::parse_func_call(uint32_t& idx, AST::CompoundStmt& cstmt) {
     auto call = std::make_unique<AST::FuncCallDecl>();
-    call->ref_idx = idx++;
+    if (check_namespace_decl(idx)) {
+        call->has_namespace = true;
+        call->ref_ns = idx++;
+        check_eof(idx);
+        idx++;
+        call->ref_idx = idx++;
+    } else {
+        // global func
+        call->ref_idx = idx++;
+    }
 
     check_eof(idx);
     const auto& s = source_manager.get(idx++);
@@ -592,4 +673,12 @@ bool Parser::check_func_decl(uint32_t idx) {
 
     const auto& p = source_manager.get(idx + 1);
     return p.get_type() == TokenType::SYMBOL && p.get_lexeme() == "(";
+}
+
+bool Parser::check_namespace_decl(uint32_t idx) {
+    if (idx + 1 >= source_manager.size())
+        throw vm::syntax_error("unexected eof", 0, 0);
+
+    const auto& p = source_manager.get(idx + 1);
+    return p.get_type() == TokenType::MURRSPACE_SYMBOL;
 }

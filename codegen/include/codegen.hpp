@@ -31,6 +31,9 @@ class CodeGen {
     SourceManager&     source_manager;
     const VarUsageMap* var_usage;
 
+    bool        is_murrspace;
+    std::string cur_ms;
+
     bool      cur_is_func;
     ScopeMeta cur_meta;
     Chunk     chunk;
@@ -45,6 +48,7 @@ class CodeGen {
     void gen_generic(AST::Node* node);
 
     void gen_unit(AST::UnitDecl* unit);
+    void gen_murrspace(AST::MurrspaceDecl* decl);
     void gen_compound(AST::CompoundStmt* stmt);
     void gen_func(AST::FunctionDecl* func);
     void gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg);
@@ -70,5 +74,7 @@ class CodeGen {
     static Opcode op_to_opcode(std::string_view op);
 
    private:
+    void gen_msl_func(const std::string& name);
+
     static std::any convert_lexeme(const Token& type, Token* value);
 };
