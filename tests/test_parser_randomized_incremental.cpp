@@ -354,29 +354,57 @@ TEST_CASE("Parser randomized: malformed if/while syntax is rejected",
     }
 }
 
-TEST_CASE("Parser randomized: unimplemented for reports a stable error",
-          "[parser][randomized][for][current-limitations]") {
-    constexpr int iterations = 80;
-    const auto seed = test_seed();
-    auto rng = generator(0x66);
+TEST_CASE("Parser randomized: for AST structure and trailing statements",
+          "[parser][randomized][for]") {
+    constexpr int iterations = 200;
+    const auto    seed = test_seed();
+    auto          rng = generator(0x66);
 
     for (int i = 0; i < iterations; ++i) {
-        const auto name = identifier(rng);
-        const auto start = std::to_string(random_int(rng, 0, 10000));
-        const auto bound = std::to_string(random_int(rng, 0, 10000));
+        const auto var = identifier(rng);
+        const auto acc = identifier(rng);
+        const auto op = pick(rng, comparisons);
+        const auto start = std::to_string(random_int(rng, 0, 1000));
+        const auto bound = std::to_string(random_int(rng, 1, 10000));
         const auto step = std::to_string(random_int(rng, 1, 30));
-        const auto source = "void f ( ) { for ( " + name + " = " + start +
-            " ; " + name + " < " + bound + " ; " + name + " = " +
-            name + " + " + step + " ) { " + name + " = 0 ; } }";
+        const auto body_val = std::to_string(random_int(rng, 0, 1000));
+        const auto after_val = std::to_string(random_int(rng, 0, 1000));
+        const bool decl_in_init = (i % 2 == 0);
+
+        const std::string init = decl_in_init
+            ? ("int " + var + " = " + start)
+            : (var + " = " + start);
+
+        const auto source =
+            "void f ( ) { int " + acc + " = 0 ; "
+            "for ( " + init + " ; " + var + " " + op + " " + bound + " ; " +
+            var + " = " + var + " + " + step + " ) { " +
+            acc + " = " + body_val + " ; } " +
+            acc + " = " + after_val + " ; }";
         INFO("seed=" << seed << " iteration=" << i << " code=" << source);
 
-        try {
-            (void)parse_words_randomized(source);
-            FAIL("for must report its current implementation status");
-        } catch (const vm::syntax_error& error) {
-            CHECK(std::string(error.what()).find("for is not implemented yet") !=
-                  std::string::npos);
-        }
+        const auto  parsed = parse_words_randomized(source);
+        const auto& top = body_of(parsed);
+        REQUIRE(top.kids.size() == 3);
+        REQUIRE(top.kids[1]->type == AST::FOR_STMT);
+
+        const auto& loop = *top.kids[1];
+        REQUIRE(loop.kids.size() == 4);
+        expect_literal_assignment(parsed, *loop.kids[0], var, start);
+        CHECK(loop.kids[0]->kids[0]->type ==
+              (decl_in_init ? AST::VARIABLE_DECL : AST::REF_VAR_DECL));
+        expect_comparison(parsed, *loop.kids[1], var, op, bound);
+
+        REQUIRE(loop.kids[2]->type == AST::ASSIGN_STMT);
+        REQUIRE(loop.kids[2]->kids.size() == 2);
+        CHECK(lexeme(parsed, *loop.kids[2]->kids[0]) == var);
+        REQUIRE(loop.kids[2]->kids[1]->type == AST::BINARY_OPERATION);
+        CHECK(lexeme(parsed, *loop.kids[2]->kids[1]) == "+");
+
+        REQUIRE(loop.kids[3]->type == AST::COMPOUND_STMT);
+        REQUIRE(loop.kids[3]->kids.size() == 1);
+        expect_literal_assignment(parsed, *loop.kids[3]->kids[0], acc, body_val);
+        expect_literal_assignment(parsed, *top.kids[2], acc, after_val);
     }
 }
 

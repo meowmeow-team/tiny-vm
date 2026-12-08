@@ -1,12 +1,11 @@
 #pragma once
 
-#include <array>
 #include <sstream>
 #include <stack>
 
 #include "../../codegen/include/chunk.hpp"
+#include "frame.hpp"
 
-#define REG_AMOUNT 32
 #define ENTRY_POINT "meow"
 
 class VM {
@@ -21,20 +20,15 @@ class VM {
     void run();  // executing chunk
 
    private:
-    enum class Func { NONE, HAI, MAIN };
-
-   private:
-    std::array<int32_t, REG_AMOUNT> regs;
-    size_t                          cur_ins = 0;
-    std::ostream*                   out;
+    std::ostream* out;
 
     Chunk chunk;
 
-    Func               cur_func;
-    size_t             func_nesting;  // 0 -> global shit
-                                      // 1 -> main
-                                      // 2...inf -> another funcs
-    std::stack<size_t> saved_ins;
+    size_t            func_nesting;  // 0 -> global shit
+                                     // 1 -> main
+                                     // 2...inf -> another funcs
+    std::stack<Frame> fm_stack;
+    Frame*            cur_fm;
 
     std::any ret_value;
 
@@ -58,9 +52,9 @@ class VM {
      * > vm sayonara;
      */
     void crawling();
-    void execute();
+    void execute();  // returning return instruction idx
     void out_exit_code();
-
+    void verify() const;
     template <typename... targs>
     void log(const targs&... args) noexcept {
         if (out) {

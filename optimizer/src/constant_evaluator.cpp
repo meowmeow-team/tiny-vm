@@ -53,7 +53,20 @@ std::optional<int64_t> ConstantEvaluator::evaluate(
 
         return evaluate_operation(op, *left, *right);
     }
+    if (node->type == AST::UNARY_OPERATION) {
+        if (node->kids.size() != 1 || !node->kids[0]) {
+            throw std::invalid_argument(
+                "Unary operation must have one operand");
+        }
 
+        auto operand = evaluate(node->kids[0].get());
+        if (!operand) {
+            return std::nullopt;
+        }
+
+        const std::string& op = source.get(node->ref_idx).get_lexeme();
+        return evaluate_unary(op, *operand);
+    }
     return std::nullopt;
 }
 
@@ -108,6 +121,32 @@ int64_t ConstantEvaluator::evaluate_operation(const std::string& op,
 
         return left / right;
     }
-
+    if (op == "==") return (left == right) ? 1 : 0;
+    if (op == "!=") return (left != right) ? 1 : 0;
+    if (op == "<") return (left < right) ? 1 : 0;
+    if (op == ">") return (left > right) ? 1 : 0;
+    if (op == "<=") return (left <= right) ? 1 : 0;
+    if (op == ">=") return (left >= right) ? 1 : 0;
+    if (op == "&&") return (left != 0 && right != 0) ? 1 : 0;
+    if (op == "||") return (left != 0 || right != 0) ? 1 : 0;
+    if (op == "&") return left & right;
+    if (op == "|") return left | right;
+    if (op == "^") return left ^ right;
     throw std::invalid_argument("Unsupported binary operator: " + op);
+}
+
+int64_t ConstantEvaluator::evaluate_unary(const std::string& op,
+                                          int64_t            value) const {
+    constexpr int64_t MIN = std::numeric_limits<int64_t>::min();
+    if (op == "~") return ~value;
+    if (op == "+") return value;
+    if (op == "-") {
+        if (value == MIN) {
+            throw std::overflow_error("Unary negation overflow");
+        }
+        return -value;
+    }
+    if (op == "!") return (value == 0) ? 1 : 0;
+
+    throw std::invalid_argument("Unsupported unary operator: " + op);
 }

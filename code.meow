@@ -1,9 +1,31 @@
+murrspace mur {
+    int cat(){
+        return 17;
+    }
+}
+
 int larp(){
-    return 67;
+    int lol = 69;
+    int kek = 67;
+
+    meow$print(lol);
+    mur$cat();
+
+    return kek;
+}
+
+char why_z() {
+    char letter = 'Z';
+    return letter;
 }
 
 int meow(){
     int a = 10;
     int b = 20;
+
+    larp();
+    char c = why_z();
+
     return b;
 }
+

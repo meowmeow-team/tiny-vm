@@ -24,6 +24,7 @@ class ByteCode {
     std::optional<uint32_t> find_func(const std::string& name) const noexcept;
 
     friend std::ostream& operator<<(std::ostream& out, const ByteCode& bc);
+    void patch_rs1(size_t idx, uint8_t val);
 
    private:
     std::vector<Instruction> src;  // all program instructions

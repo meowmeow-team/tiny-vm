@@ -7,4 +7,4 @@ cd "$PROJECT_ROOT"
 cmake --preset release > /dev/null
 cmake --build --preset release
 
-./build-release/tiny-vm
+./build-release/tiny-vm meowc --debug_on code.meow
