@@ -53,37 +53,9 @@ const std::unordered_map<char, TokenType> TypeHolder::symbols = {
     {'-', TokenType::OPERATOR},         {'*', TokenType::OPERATOR},
     {'/', TokenType::OPERATOR},         {'!', TokenType::OPERATOR},
     {'<', TokenType::OPERATOR},         {'>', TokenType::OPERATOR},
-    {'&', TokenType::OPERATOR},         {'|', TokenType::OPERATOR}};
-    {"=", TokenType::SYMBOL_ASSIGN},
-    {"+", TokenType::OPERATOR},
-    {"-", TokenType::OPERATOR},
-    {"*", TokenType::OPERATOR},
-    {"(", TokenType::SYMBOL},
-    {")", TokenType::SYMBOL},
-    {"}", TokenType::SYMBOL},
-    {"{", TokenType::SYMBOL},
-    {"\"", TokenType::STRING_SYMBOL},
-    {".", TokenType::DOT},
-    {";", TokenType::SEMICOLON},
-    {"==", TokenType::OPERATOR},
-    {"!=", TokenType::OPERATOR},
-    {"<", TokenType::OPERATOR},
-    {">", TokenType::OPERATOR},
-    {"<=", TokenType::OPERATOR},
-    {">=", TokenType::OPERATOR},
-    {"&&", TokenType::OPERATOR},
-    {"||", TokenType::OPERATOR},
-    {"/", TokenType::OPERATOR},
-    {"[", TokenType::SYMBOL},
-    {"]", TokenType::SYMBOL},
-    {",", TokenType::SYMBOL},
-    {"!", TokenType::OPERATOR},
-    {"~", TokenType::OPERATOR},
-    {"&", TokenType::OPERATOR},
-    {"|", TokenType::OPERATOR},
-    {"^", TokenType::OPERATOR}};
-
-const std::unordered_set<char> TypeHolder::symbols = {'{', '}', '(', ')', '[', ']', '"', ';', '.', ',', '\''};
+    {'&', TokenType::OPERATOR},         {'|', TokenType::OPERATOR},
+    {'!', TokenType::OPERATOR},         {'~', TokenType::OPERATOR},
+    {'^', TokenType::OPERATOR}};
 
 TokenType TypeHolder::is_keyword(std::string_view word) noexcept {
     if (word.empty()) return TokenType::UNKNOWN;
