@@ -26,6 +26,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    std::cout << 1 << std::endl;
     if (shell.file_path.empty())
         throw vm::shell_error("usage: meowc --tag <file_path>");
 
@@ -33,6 +34,8 @@ int main(int argc, char* argv[]) {
     if (shell.is_debug) {
         log.enable_log_shell();
     }
+
+    std::cout << 2 << std::endl;
 
     Lexer lexer;
     auto  vec = lexer.load_file(shell.file_path);
@@ -45,11 +48,15 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    std::cout << 3 << std::endl;
+
     SourceManager src(vec);
 
     Parser parser(src, log);
     auto   ast = parser.parse_unit("code_example");
     if (shell.is_debug) ast.print(&ast);
+
+    std::cout << 4 << std::endl;
 
     Analyzer analyzer(src);
     analyzer.process_unit(&ast);
@@ -59,9 +66,13 @@ int main(int argc, char* argv[]) {
         std::cout << "folded nodes: " << optimizer.get_folded_count() << "\n";
     }
 
+    std::cout << 5 << std::endl;
+
     CodeGen codegen(src, &analyzer.get_var_usage());
     auto    chunk = codegen.gen(&ast);
     if (shell.is_debug) std::cout << chunk << std::endl;
+
+    std::cout << 6 << std::endl;
 
     VM vm;
     vm.load(std::move(chunk));

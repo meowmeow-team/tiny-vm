@@ -328,6 +328,7 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
 
     if (idx >= source_manager.size())
         throw vm::syntax_error("unexpected end of file", 0, 0);
+
     if (source_manager.get(idx).get_type() != TokenType::SEMICOLON)
         throw vm::syntax_error("expected semiclon after the expression",
                                source_manager.get(idx).get_pos().row,

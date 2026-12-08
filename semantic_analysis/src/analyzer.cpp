@@ -273,11 +273,12 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
             process_expression(node->kids[0].get(), table, type);
             break;
         case AST::FUNC_CALL_DECL: {
-            auto* call = static_cast<AST::FuncCallDecl*>(node);
+            auto*                call = static_cast<AST::FuncCallDecl*>(node);
             const semantic::Type ret_type = process_func_call(call, table);
             if (ret_type == semantic::Type::VOID || ret_type != type) {
                 throw vm::semantic_error(
-                    "failed to process expression: function return type mismatch");
+                    "failed to process expression: function return type "
+                    "mismatch");
             }
             break;
         }
@@ -290,7 +291,6 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
 semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
                                            SymHandler&        lc_sym) {
     const auto& name = source_manager.get(decl->ref_idx);
-    const auto& func = find_func_meta(name.get_lexeme());
 
     semantic::Func func;
     if (decl->has_namespace) {
@@ -304,12 +304,6 @@ semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
         }
     } else {
         func = find_func_meta(name.get_lexeme());
-    }
-
-    if (func.pars.size() != decl->kids.size())
-    if (func.pars.size() != decl->kids.size()) {
-        throw vm::semantic_error(
-            "failed to process func call: wrong amount of args");
     }
 
     for (size_t i = 0; i < func.pars.size(); ++i) {
@@ -345,7 +339,8 @@ void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymHandler& table) {
     const auto& func = find_func_meta(std::string(cur_func_name));
     if (func.type == semantic::Type::VOID) {
         throw vm::semantic_error(
-            "failed to process return stmt: void function cannot return a value");
+            "failed to process return stmt: void function cannot return a "
+            "value");
     }
 
     process_expression(stmt->kids[0].get(), table, func.type);
@@ -391,17 +386,12 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
         const auto& name = source_manager.get(func->ref_idx);
         const auto& type = source_manager.get(func->ref_type);
 
-        gl_sym.push_fn_ms(ms.get_lexeme(), name.get_lexeme(),
-                          type.get_lexeme());
-        auto*       func = static_cast<AST::FunctionDecl*>(kid.get());
-        const auto& name = source_manager.get(func->ref_idx);
-        const auto& type = source_manager.get(func->ref_type);
-
-        if (gl_sym.fncs.contains(name.get_lexeme())) {
+        if (gl_sym.fncs.contains(name.get_lexeme()))
             throw vm::semantic_error("that name of func already exists");
-        }
 
         gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
+        gl_sym.push_fn_ms(ms.get_lexeme(), name.get_lexeme(),
+                          type.get_lexeme());
 
         for (const auto& fkid : func->kids) {
             if (!fkid || fkid->type != AST::NodeType::PARAM_DECL) continue;
@@ -415,6 +405,7 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
         }
     }
 }
+
 const semantic::Type Analyzer::find_ref_meta(const Token& name,
                                              SymHandler&  sym) const {
     if (sym.vrs.contains(name.get_lexeme()))
@@ -427,13 +418,13 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
     return gl_sym.vrs.get(name.get_lexeme()).type;
 }
 
-const semantic::Func& Analyzer::find_func_meta(const std::string& name) const {
+semantic::Func Analyzer::find_func_meta(const std::string& name) const {
     if (is_murrspace) return find_func_meta(cur_ms_name, name);
     return gl_sym.fncs.get(name);
 }
 
-const semantic::Func& Analyzer::find_func_meta(const std::string& ms,
-                                               const std::string& name) const {
+semantic::Func Analyzer::find_func_meta(const std::string& ms,
+                                        const std::string& name) const {
     const auto& murr = gl_sym.mss.get(ms);
     return murr.src.get(name);
 }

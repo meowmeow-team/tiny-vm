@@ -11,7 +11,8 @@
 class CodeGen {
    public:
     using VarUsageMap =
-        std::unordered_map<std::string, std::unordered_map<std::string, size_t>>;
+        std::unordered_map<std::string,
+                           std::unordered_map<std::string, size_t>>;
 
     struct ScopeMeta {
         std::unordered_map<std::string, uint8_t>   src;
@@ -33,6 +34,8 @@ class CodeGen {
 
     bool        is_murrspace;
     std::string cur_ms;
+
+    int next_arg;
 
     bool      cur_is_func;
     ScopeMeta cur_meta;

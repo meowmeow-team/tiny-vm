@@ -97,11 +97,9 @@ void VM::run() {
     fm_stack = {};
     ret_value.reset();
 
-    verify();
     crawling();
-    if (fm_stack.empty()) {
+    if (fm_stack.empty())
         throw vm::vms_error("entry point function 'meow' not found");
-    }
 
     execute();
     out_exit_code();
@@ -224,8 +222,6 @@ void VM::execute() {
                 execute();
                 break;
             }
-            case Opcode::CALL:
-                break;
             case Opcode::PRINT:
                 if (out) {
                     *out << static_cast<int>(temp_args[0]) << '\n';

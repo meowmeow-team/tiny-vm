@@ -14,16 +14,18 @@ int larp(){
     return kek;
 }
 
+char why_z() {
+    char letter = 'Z';
+    return letter;
+}
+
 int meow(){
     int a = 10;
     int b = 20;
 
     larp();
+    char c = why_z();
 
     return b;
 }
 
-char meow() {
-    char letter = 'Z';
-    return letter;
-}

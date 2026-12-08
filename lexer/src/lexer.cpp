@@ -72,6 +72,30 @@ std::vector<Token> Lexer::load_file(const std::string& path) {
 
             if (lhs == TokenType::STRING_SYMBOL ||
                 lhs == TokenType::CHAR_LITERAL) {
+                uint32_t start = pos;
+
+                pos++;
+                abs++;
+
+                std::string r{};
+                r.push_back(c);
+                while (pos < line.size()) {
+                    const char cur = line[pos];
+                    auto       type = holder.is_symbol(cur);
+                    if (type == TokenType::CHAR_LITERAL ||
+                        type == TokenType::STRING_SYMBOL) {
+                        pos++;
+                        abs++;
+                        break;
+                    }
+
+                    r.push_back(cur);
+                    pos++;
+                    abs++;
+                }
+
+                Token token(lhs, {abs, row, start + 1}, r);
+                res.push_back(std::move(token));
                 continue;
             }
 

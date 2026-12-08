@@ -10,7 +10,7 @@ CodeGen::CodeGen(SourceManager& source_manager, const VarUsageMap* var_usage)
       cur_meta{},
       next_arg(0),
       is_murrspace(false),
-      cur_ms("") {}
+      cur_ms(""),
       chunk{},
       pending_calls{} {}
 
@@ -118,7 +118,8 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     for (const auto& kiddo : func->kids) {
         if (!kiddo) continue;
         if (kiddo->type == AST::COMPOUND_STMT) {
-            // Все параметры уже заняли r0..r(k-1); теперь освобождаем неиспользуемые
+            // Все параметры уже заняли r0..r(k-1); теперь освобождаем
+            // неиспользуемые
             flush_dead_vars();
         }
         gen_generic(kiddo.get());
@@ -149,9 +150,8 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
         if (kid->type == AST::ARG_DECL || kid->type == AST::REF_VAR_DECL) {
             const auto& name = source_manager.get(kid->ref_idx).get_lexeme();
             auto        meta = find_var_meta(name);
-            Opcode      op = (meta.get_loc() == VarMeta::GLOBAL)
-                                 ? Opcode::ARG_GL
-                                 : Opcode::ARG;
+            Opcode op = (meta.get_loc() == VarMeta::GLOBAL) ? Opcode::ARG_GL
+                                                            : Opcode::ARG;
             prepared.push_back({op, meta.get_idx()});
             if (meta.get_loc() == VarMeta::LOCAL) {
                 consume_var(name);
@@ -198,8 +198,6 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
         chunk.byte_code.push_ins(arg.opcode, arg.operand);
     }
 
-    const auto&   name = source_manager.get(decl->ref_idx).get_lexeme();
-    auto          opt = chunk.byte_code.find_func(name);
     const uint8_t target_addr = opt ? static_cast<uint8_t>(*opt) : 0;
     const size_t  call_idx = chunk.byte_code.get_size();
 
@@ -284,7 +282,7 @@ void CodeGen::gen_ret_stmt(AST::RetStmt* stmt) {
         flush_dead_vars();
         return;
     }
-    
+
     const bool locked_r0 = !cur_meta.used_regs[reg];
     if (locked_r0) cur_meta.used_regs[reg] = true;
 
@@ -428,11 +426,11 @@ uint8_t CodeGen::eval_operand(AST::Node* node, bool& is_temp) {
 
 Opcode CodeGen::op_to_opcode(std::string_view op) {
     static const std::unordered_map<std::string_view, Opcode> map = {
-        {"+", Opcode::ADD},     {"-", Opcode::SUB},     {"*", Opcode::MUL},
-        {"/", Opcode::DIV},     {"==", Opcode::EQ},     {"!=", Opcode::NEQ},
-        {"<", Opcode::LT},      {">", Opcode::GT},      {"<=", Opcode::LE},
-        {">=", Opcode::GE},     {"&&", Opcode::AND},    {"||", Opcode::OR},
-        {"&", Opcode::BIT_AND}, {"|", Opcode::BIT_OR},  {"^", Opcode::BIT_XOR},
+        {"+", Opcode::ADD},     {"-", Opcode::SUB},    {"*", Opcode::MUL},
+        {"/", Opcode::DIV},     {"==", Opcode::EQ},    {"!=", Opcode::NEQ},
+        {"<", Opcode::LT},      {">", Opcode::GT},     {"<=", Opcode::LE},
+        {">=", Opcode::GE},     {"&&", Opcode::AND},   {"||", Opcode::OR},
+        {"&", Opcode::BIT_AND}, {"|", Opcode::BIT_OR}, {"^", Opcode::BIT_XOR},
     };
     auto it = map.find(op);
     if (it == map.end()) {
