@@ -6,12 +6,12 @@ murrspace mur {
 
 int larp(){
     int lol = 69;
-    int kek = 67;
 
     meow$print(lol);
-    mur$cat();
+    meow$putc(lol);
+    meow$print(lol);
 
-    return kek;
+    return lol;
 }
 
 char why_z() {
@@ -23,9 +23,11 @@ int meow(){
     int a = 10;
     int b = 20;
 
-    larp();
+    b = larp();
     char c = why_z();
 
     return b;
 }
+
+// TODO something wrong with func pars
 
