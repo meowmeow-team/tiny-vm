@@ -1,16 +1,14 @@
 murrspace mur {
-    int cat(){
-        return 17;
+    int cat(int a, int b){
+        meow$print(a);
+        meow$putc(a);
+        int c = a + b;
+        return c;
     }
 }
 
 int larp(){
     int lol = 69;
-
-    meow$print(lol);
-    meow$putc(lol);
-    meow$print(lol);
-
     return lol;
 }
 
@@ -23,8 +21,8 @@ int meow(){
     int a = 10;
     int b = 20;
 
-    b = larp();
     char c = why_z();
+    b = cat(a, b);
 
     return b;
 }

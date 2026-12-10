@@ -117,7 +117,6 @@ void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& type = source_manager.get(param->ref_type);
 
     lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
-    gl_sym.push_par(std::string(cur_func_name), type.get_lexeme());
     var_usage[std::string(cur_func_name)].try_emplace(name.get_lexeme(), 0);
 }
 
@@ -306,11 +305,15 @@ semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
         func = find_func_meta(name.get_lexeme());
     }
 
+    std::cout << "func pars: " << func.pars.size() << std::endl;
+    std::cout << "decl kids: " << decl->kids.size() << std::endl;
+    if (func.pars.size() != decl->kids.size())
+        throw vm::semantic_error(
+            "size of pars in meta doesnt fit with node size");
+
     for (size_t i = 0; i < func.pars.size(); ++i) {
-        AST::Node* arg = decl->kids[i].get();
-        if (!arg) {
-            throw vm::semantic_error("failed to process func call: null arg");
-        }
+        auto arg = decl->kids[i].get();
+        if (!arg) continue;
 
         if (arg->type == AST::ARG_DECL) {
             const auto& var_name = source_manager.get(arg->ref_idx);
@@ -366,6 +369,13 @@ void Analyzer::save_func(AST::FunctionDecl* func) {
         throw vm::semantic_error("that name of func already exists");
 
     gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
+
+    for (const auto& kid : func->kids) {
+        if (kid->type == AST::PARAM_DECL) {
+            gl_sym.push_par(name.get_lexeme(), type.get_lexeme());
+            continue;
+        }
+    }
 }
 
 void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
