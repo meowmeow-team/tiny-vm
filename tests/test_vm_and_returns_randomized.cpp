@@ -403,7 +403,7 @@ TEST_CASE("VM: error handling (division by zero, missing entry point, no RET)",
     SECTION("Unsupported opcode throws vms_error") {
         Chunk chunk;
         chunk.byte_code.push_func("meow");
-        chunk.byte_code.push_ins(Opcode::JMP, 0);
+        chunk.byte_code.push_ins(Opcode::LOAD, 0);
         chunk.byte_code.push_ins(Opcode::RET, 0);
 
         VM vm(std::move(chunk));
@@ -1176,6 +1176,181 @@ TEST_CASE("E2E: register allocation reuses dead registers across 80+ variables",
         CAPTURE(seed, trial, chain_len, expected);
         CHECK(run_meow_source(code) == expected);
     }
+}
+
+TEST_CASE("E2E: randomized if, while and for loops execute accurately in VM",
+          "[e2e][control_flow][vm][codegen][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 80; ++trial) {
+        const int n = draw_int(rng, 1, 20);
+        const int threshold = draw_int(rng, 1, n);
+        const int mult = draw_int(rng, 2, 5);
+
+        const std::string code =
+            "int meow() {\n"
+            "    int sum = 0;\n"
+            "    for (int i = 1; i <= " + std::to_string(n) + "; i = i + 1) {\n"
+            "        if (i <= " + std::to_string(threshold) + ") {\n"
+            "            sum = sum + i * " + std::to_string(mult) + ";\n"
+            "        }\n"
+            "        if (i > " + std::to_string(threshold) + ") {\n"
+            "            sum = sum + i;\n"
+            "        }\n"
+            "    }\n"
+            "    int k = " + std::to_string(n) + ";\n"
+            "    while (k > 0) {\n"
+            "        sum = sum + 1;\n"
+            "        k = k - 1;\n"
+            "    }\n"
+            "    for (int i = 0; i < 3; i = i + 1) {\n"
+            "        sum = sum + i;\n"
+            "    }\n"
+            "    return sum;\n"
+            "}\n";
+
+        int expected = 0;
+        for (int i = 1; i <= n; ++i) {
+            expected += (i <= threshold) ? (i * mult) : i;
+        }
+        expected += n + 3;
+
+        CAPTURE(seed, trial, n, threshold, mult, code, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+
+    SECTION("Nested loops (multiplication table sum)") {
+        const std::string code = R"(
+            int meow() {
+                int total = 0;
+                for (int i = 1; i <= 5; i = i + 1) {
+                    for (int j = 1; j <= 4; j = j + 1) {
+                        total = total + i * j;
+                    }
+                }
+                return total;
+            }
+        )";
+        CHECK(run_meow_source(code) == 150);
+    }
+}
+
+TEST_CASE("E2E: const variables (local, global, folding, shadowing and errors)",
+          "[e2e][const][optimizer][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 60; ++trial) {
+        const int a = draw_int(rng, 1, 30);
+        const int b = draw_int(rng, 1, 30);
+
+        const std::string code =
+            "const int GBASE = " + std::to_string(a) + " * 2;\n"
+            "const char GCH = 'A';\n"
+            "int helper(int x) {\n"
+            "    const int FACTOR = " + std::to_string(b) + ";\n"
+            "    const int COMBINED = GBASE + FACTOR;\n"
+            "    return x + COMBINED;\n"
+            "}\n"
+            "int meow() {\n"
+            "    int r = helper(10);\n"
+            "    int GBASE = 5;\n"
+            "    GBASE = GBASE + 1;\n"
+            "    return r + GBASE;\n"
+            "}\n";
+
+        const int expected = 10 + (a * 2 + b) + 6;
+        CAPTURE(seed, trial, a, b, code, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+
+    SECTION("Reassigning local or global const variable throws semantic_error") {
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            int meow() { const int x = 5; x = 10; return x; }
+        )"), vm::semantic_error);
+
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            const int G = 5;
+            int meow() { G = 10; return G; }
+        )"), vm::semantic_error);
+
+        REQUIRE_THROWS_AS(parse_and_analyze_meow(R"(
+            const int G;
+            int meow() { return 0; }
+        )"), vm::syntax_error);
+    }
+}
+
+TEST_CASE("E2E: global variables across functions, loops and ARG_GL",
+          "[e2e][globals][vm][codegen][randomized]") {
+    const auto seed = Catch::getSeed();
+    Random     rng(seed);
+
+    for (int trial = 0; trial < 60; ++trial) {
+        const int init = draw_int(rng, 1, 50);
+        const int step = draw_int(rng, 1, 10);
+        const int iters = draw_int(rng, 1, 8);
+
+        const std::string code =
+            "int g_acc = " + std::to_string(init) + ";\n"
+            "int g_zero;\n"
+            "char g_tag = 'K';\n"
+            "void bump(int delta) {\n"
+            "    g_acc = g_acc + delta;\n"
+            "}\n"
+            "int read_sum(int a, int b) {\n"
+            "    return a + b;\n"
+            "}\n"
+            "int meow() {\n"
+            "    for (int i = 0; i < " + std::to_string(iters) + "; i = i + 1) {\n"
+            "        bump(" + std::to_string(step) + ");\n"
+            "    }\n"
+            "    g_zero = read_sum(g_acc, g_zero);\n"
+            "    return g_zero;\n"
+            "}\n";
+
+        const int expected = init + step * iters;
+        CAPTURE(seed, trial, init, step, iters, code, expected);
+        CHECK(run_meow_source(code) == expected);
+    }
+
+    SECTION("Murrspace calls and meow$print work end-to-end") {
+        const std::string code = R"(
+            murrspace mur {
+                int cat(int x) { return x + 17; }
+            }
+            int meow() {
+                int v = mur$cat(25);
+                meow$print(v);
+                return v;
+            }
+        )";
+        CHECK(run_meow_source(code) == 42);
+    }
+}
+
+TEST_CASE("E2E: a skipped terminal if cannot enter the next function",
+          "[e2e][control_flow][vm][codegen]") {
+    const std::string code = R"(
+        int meow() {
+            if (0) { return 9; }
+        }
+        int next() { return 42; }
+    )";
+    CHECK(run_meow_source(code) == 0);
+}
+
+TEST_CASE("E2E: completed loops release registers",
+          "[e2e][control_flow][vm][codegen]") {
+    std::string code = "int meow() {\n";
+    for (int i = 0; i < 34; ++i) {
+        const auto name = "n" + std::to_string(i);
+        code += "int " + name + " = 1; while (" + name + " > 0) { " +
+                name + " = " + name + " - 1; }\n";
+    }
+    code += "return 0;\n}\n";
+    CHECK(run_meow_source(code) == 0);
 }
 
 TEST_CASE("E2E: register allocation preserves live vars and unused params",

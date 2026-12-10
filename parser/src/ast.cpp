@@ -49,7 +49,8 @@ CompoundStmt::CompoundStmt() : Node(COMPOUND_STMT) {}
 
 AssignStmt::AssignStmt() : Node(ASSIGN_STMT) {}
 
-VariableDecl::VariableDecl() : Node(VARIABLE_DECL), ref_type(0) {}
+VariableDecl::VariableDecl()
+    : Node(VARIABLE_DECL), ref_type(0), is_const(false) {}
 
 RefVarDecl::RefVarDecl() : Node(REF_VAR_DECL) {}
 

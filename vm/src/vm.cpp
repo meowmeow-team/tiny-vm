@@ -72,6 +72,40 @@ void VM::verify() const {
             case Opcode::RET:
                 check_reg(ins.rd);
                 break;
+            case Opcode::LOAD_GL:
+                check_reg(ins.rd);
+                if (ins.rs1 >= chunk.get_gl_size()) {
+                    throw vm::vms_error("global index out of bounds");
+                }
+                break;
+            case Opcode::STORE_GL:
+                check_reg(ins.rs1);
+                if (ins.rd >= chunk.get_gl_size()) {
+                    throw vm::vms_error("global index out of bounds");
+                }
+                break;
+            case Opcode::ARG_GL:
+                if (ins.rd >= chunk.get_gl_size()) {
+                    throw vm::vms_error("global index out of bounds");
+                }
+                break;
+            case Opcode::JMP: {
+                const uint32_t target =
+                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
+                if (target >= bc.get_size()) {
+                    throw vm::vms_error("jump target out of bounds");
+                }
+                break;
+            }
+            case Opcode::JMP_IF_FALSE: {
+                check_reg(ins.rd);
+                const uint32_t target =
+                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
+                if (target >= bc.get_size()) {
+                    throw vm::vms_error("jump target out of bounds");
+                }
+                break;
+            }
             case Opcode::CALL:
                 check_reg(ins.rd);
                 if (ins.rs1 >= bc.get_size()) {
@@ -83,7 +117,7 @@ void VM::verify() const {
                     throw vm::vms_error("call target out of bounds");
                 }
                 break;
-            case Opcode::ARG_GL:
+            case Opcode::PRINT:
             case Opcode::ARG_CONST:
             case Opcode::HALT:
                 break;
@@ -97,6 +131,7 @@ void VM::run() {
     fm_stack = {};
     ret_value.reset();
 
+    verify();
     crawling();
     if (fm_stack.empty())
         throw vm::vms_error("entry point function 'meow' not found");
@@ -145,6 +180,26 @@ void VM::execute() {
                 log("executing LOAD_CONST: ", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1));
                 break;
+            case Opcode::LOAD_GL: {
+                const auto val = chunk.get_gl(ins.rs1);
+                if (const auto* iv = std::any_cast<int>(&val)) {
+                    regs[ins.rd] = *iv;
+                } else if (const auto* cv = std::any_cast<char>(&val)) {
+                    regs[ins.rd] = static_cast<int32_t>(*cv);
+                } else {
+                    throw vm::vms_error("unsupported global type in LOAD_GL");
+                }
+                break;
+            }
+            case Opcode::STORE_GL: {
+                const auto cur = chunk.get_gl(ins.rd);
+                if (cur.type() == typeid(char)) {
+                    chunk.set_gl(ins.rd, static_cast<char>(regs[ins.rs1]));
+                } else {
+                    chunk.set_gl(ins.rd, static_cast<int>(regs[ins.rs1]));
+                }
+                break;
+            }
             case Opcode::ADD:
                 regs[ins.rd] = regs[ins.rs1] + regs[ins.rs2];
                 log("executing ADD: ", static_cast<int>(ins.rd), " <- ",
@@ -199,14 +254,39 @@ void VM::execute() {
                     throw vm::vms_error("too many function arguments");
                 temp_args[last_arg++] = regs[ins.rd];
                 break;
-            case Opcode::ARG_GL:
-                // TODO GLOBAL POOL OF VARIABLES
+            case Opcode::ARG_GL: {
+                if (last_arg >= REG_AMOUNT)
+                    throw vm::vms_error("too many function arguments");
+                const auto val = chunk.get_gl(ins.rd);
+                if (const auto* iv = std::any_cast<int>(&val)) {
+                    temp_args[last_arg++] = *iv;
+                } else if (const auto* cv = std::any_cast<char>(&val)) {
+                    temp_args[last_arg++] = static_cast<int32_t>(*cv);
+                } else {
+                    throw vm::vms_error("unsupported global type in ARG_GL");
+                }
                 break;
+            }
             case Opcode::ARG_CONST:
                 if (last_arg >= REG_AMOUNT)
                     throw vm::vms_error("too many function arguments");
                 temp_args[last_arg++] = ins.rd;
                 break;
+            case Opcode::JMP: {
+                const uint32_t target =
+                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
+                fm.cur_ins = target;
+                continue;
+            }
+            case Opcode::JMP_IF_FALSE: {
+                if (regs[ins.rd] == 0) {
+                    const uint32_t target =
+                        (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
+                    fm.cur_ins = target;
+                    continue;
+                }
+                break;
+            }
             case Opcode::CALL_DISCARD:
             case Opcode::CALL: {
                 if (fm_stack.size() >= 1024) {
@@ -224,8 +304,12 @@ void VM::execute() {
             }
             case Opcode::PRINT:
                 if (out) {
-                    *out << static_cast<int>(temp_args[0]) << '\n';
+                    *out << temp_args[0] << '\n';
+                } else {
+                    std::cout << temp_args[0] << '\n';
                 }
+                temp_args.fill(0);
+                last_arg = 0;
                 break;
             case Opcode::RET: {
                 const int32_t ret_val = regs[ins.rd];

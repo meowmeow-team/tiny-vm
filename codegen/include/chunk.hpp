@@ -12,6 +12,8 @@ class Chunk {
     void push_gl_var(const std::string& name, std::any value);
 
     std::any get_gl(size_t idx) const;
+    void     set_gl(size_t idx, std::any value);
+    size_t   get_gl_size() const noexcept;
     size_t   find_gl_idx(const std::string& name) const;
 
     ByteCode byte_code;

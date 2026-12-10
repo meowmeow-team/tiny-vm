@@ -1,0 +1,130 @@
+// Небольшой подарочек, босс. Короче, это то, что сейчас у нас робит.
+// Можешь прогнать файлик с оптимизацией и без.
+// ./build-release/tiny-vm meowc --debug_on test.meow
+// ./build-release/tiny-vm meowc --debug_on --opt_off test.meow
+// Это пока не основной файлик с кодом, так что я сделал отдельный, чтобы не ломать однотипный билд (ну, мне так кажется), воооот.
+
+// ==================== 1. Глобальные переменные и const ====================
+const int G_MULT = 2 * 3;      // свернётся в 6
+const char G_TAG = 'M';
+int g_counter = 10;
+int g_zero;                    // инициализируется нулём
+
+// ==================== 2. Пространства имён (murrspace) ====================
+murrspace math {
+    int square(int n) {
+        return n * n;
+    }
+
+    int add_const(int x) {
+        const int BONUS = G_MULT + 4;  // 6 + 4 = 10
+        return x + BONUS;
+    }
+}
+
+// ==================== 3. Пустая функция и работа с глобалками ====================
+void warmup() {}
+
+void bump_global(int delta) {
+    g_counter = g_counter + delta;
+}
+
+// ==================== 4. Оптимизатор + неиспользуемые параметры ====================
+int calc_demo(int unused_param, int base, char tag) {
+    // Арифметика с приоритетами: 50 + 5 - 3 = 52
+    int arith = 10 * 5 + 20 / 4 - 3;
+
+    // Побитовые операции: (15 & 7) | (16 ^ 8) = 7 | 24 = 31
+    int bits = 15 & 7 | 16 ^ 8;
+
+    // Сравнения и логика: (!0 && 3 <= 5) || (1 == 2) = 1
+    int logic = !0 && 3 <= 5 || 1 == 2;
+
+    // Унарные операторы: -5 + 10 + (-1) = 4
+    int unary = -5 + +10 + ~0;
+
+    // Частичная свёртка: base + 12
+    int mixed = base + 2 * 6;
+
+    // Итог: 52 + 31 + 1 + 4 + (base + 12) = base + 100
+    return arith + bits + logic + unary + mixed;
+}
+
+// ==================== 5. Точка входа meow() ====================
+int meow() {
+    warmup();
+
+    // murrspace + вложенные и forward-вызовы:
+    // math$square(4) = 16 -> math$add_const(16) = 26 -> double_it(26) = 52
+    int m = double_it(math$add_const(math$square(4)));
+    meow$print(m);             // 52
+
+    // Свёртка аргументов + передача глобального const char через ARG_GL:
+    // calc_demo(99, 10, 'M') = 110
+    int opt_val = calc_demo(99, 5 + 5, G_TAG);
+    meow$print(opt_val);       // 110
+
+    // Цикл for, два if с одинаковым именем локальной переменной tmp и глобалка:
+    // i = 1..5 -> (1+2+3)*2 + 4 + 5 = 21; g_counter = 10 + 5*2 = 20
+    int loop_sum = 0;
+    for (int i = 1; i <= 5; i = i + 1) {
+        if (i <= 3) {
+            int tmp = i * 2;
+            loop_sum = loop_sum + tmp;
+        }
+        if (i > 3) {
+            int tmp = i;
+            loop_sum = loop_sum + tmp;
+        }
+        bump_global(2);
+    }
+
+    // Второй for с тем же именем счётчика i + вложенный while:
+    // 3 * 2 = 6 -> loop_sum = 27
+    for (int i = 0; i < 3; i = i + 1) {
+        int k = 2;
+        while (k > 0) {
+            loop_sum = loop_sum + 1;
+            k = k - 1;
+        }
+    }
+    meow$print(loop_sum);      // 27
+
+    // Передача глобальных переменных через ARG_GL и запись в g_zero (STORE_GL):
+    g_zero = sum_two(g_counter, g_zero);
+    meow$print(g_zero);        // 20
+
+    // Затенение глобальной const локальной изменяемой переменной:
+    int G_MULT = 5;
+    G_MULT = G_MULT + 2;       // 7
+
+    // Работа с char-функцией и слитной записью операторов без пробелов:
+    char ch = pick_char('A', 'Z');
+    int compact=1+2*3;         // 7
+
+    // Register Allocation: 35 локальных переменных подряд в одной функции
+    // (укладываются в лимит 32 регистров за счёт переиспользования)
+    int d0 = 1;  int d1 = 2;  int d2 = 3;  int d3 = 4;  int d4 = 5;
+    int d5 = 6;  int d6 = 7;  int d7 = 8;  int d8 = 9;  int d9 = 10;
+    int d10 = 1; int d11 = 2; int d12 = 3; int d13 = 4; int d14 = 5;
+    int d15 = 6; int d16 = 7; int d17 = 8; int d18 = 9; int d19 = 10;
+    int d20 = 1; int d21 = 2; int d22 = 3; int d23 = 4; int d24 = 5;
+    int d25 = 6; int d26 = 7; int d27 = 8; int d28 = 9; int d29 = 10;
+    int d30 = 1; int d31 = 2; int d32 = 3; int d33 = 4; int d34 = 5;
+
+    // Итог: 52 + 110 + 27 + 20 + 7 + 7 = 223
+    return m + opt_val + loop_sum + g_zero + G_MULT + compact;
+}
+
+// ==================== 6. Forward-функции (объявлены после meow) ====================
+int double_it(int v) {
+    return v * 2;
+}
+
+int sum_two(int a, int b) {
+    return a + b;
+}
+
+char pick_char(char first, char second) {
+    return second;
+}

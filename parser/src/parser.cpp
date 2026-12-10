@@ -3,11 +3,9 @@
 #include "../../core/exception.hpp"
 
 std::unordered_map<std::string, uint8_t> Parser::pratt_priorities = {
-    {"=", 1},  {"||", 2}, {"&&", 3}, {"==", 4}, {"!=", 4}, {"<", 5},
-    {">", 5},  {"<=", 5}, {">=", 5}, {"+", 6},  {"-", 6},  {"*", 7},
-    {"/", 7},  {"||", 2}, {"&&", 3}, {"|", 4},  {"^", 5},  {"&", 6},
-    {"==", 7}, {"!=", 7}, {"<", 8},  {">", 8},  {"<=", 8}, {">=", 8},
-    {"+", 9},  {"-", 9},  {"*", 10}, {"/", 10}};
+    {"||", 2}, {"&&", 3}, {"|", 4},  {"^", 5},  {"&", 6},
+    {"==", 7}, {"!=", 7}, {"<", 8},  {">", 8},  {"<=", 8},
+    {">=", 8}, {"+", 9},  {"-", 9},  {"*", 10}, {"/", 10}};
 
 Parser::Parser(SourceManager& source_manager, Logger& logger)
     : source_manager(source_manager), logger(logger) {}
@@ -32,10 +30,12 @@ std::unique_ptr<AST::Node> Parser::resolve(uint32_t& idx) {
 
     const auto& first = source_manager.get(idx);
     if (first.get_type() == TokenType::KEYWORD_MURRSPACE) {
-        // murrspace
         return parse_murrspace(idx);
-    } else if (first.get_type() == TokenType::KEYWORD_TYPE) {
-        // or global var decl or function
+    }
+    if (first.get_type() == TokenType::KEYWORD_CONST) {
+        return parse_global_var(idx);
+    }
+    if (first.get_type() == TokenType::KEYWORD_TYPE) {
         if (idx + 2 >= source_manager.size())
             throw vm::syntax_error("incomplete decl", first.get_pos().row,
                                    first.get_pos().column);
@@ -43,18 +43,73 @@ std::unique_ptr<AST::Node> Parser::resolve(uint32_t& idx) {
         const auto& as = source_manager.get(idx + 2);
         if (as.get_type() == TokenType::SYMBOL_ASSIGN ||
             as.get_type() == TokenType::SEMICOLON) {
-            // global variable
+            return parse_global_var(idx);
         }
         if (as.get_type() == TokenType::SYMBOL) {
-            // function decl
             return parse_func(idx);
         }
-    } else if (first.get_type() == TokenType::IDENTIFIER) {
-        // function call
     }
 
-    throw vm::syntax_error("unexpected shit in the unit parsing",
+    throw vm::syntax_error("unexpected token in unit parsing",
                            first.get_pos().row, first.get_pos().column);
+}
+
+std::unique_ptr<AST::Node> Parser::parse_global_var(uint32_t& idx) {
+    check_eof(idx);
+    bool is_const = false;
+    if (source_manager.get(idx).get_type() == TokenType::KEYWORD_CONST) {
+        is_const = true;
+        idx++;
+        check_eof(idx);
+    }
+
+    const auto& type_tok = source_manager.get(idx);
+    if (type_tok.get_type() != TokenType::KEYWORD_TYPE) {
+        throw vm::syntax_error("expected type in global var decl",
+                               type_tok.get_pos().row,
+                               type_tok.get_pos().column);
+    }
+    const uint32_t type_idx = idx++;
+
+    check_eof(idx);
+    const auto& name_tok = source_manager.get(idx);
+    if (name_tok.get_type() != TokenType::IDENTIFIER) {
+        throw vm::syntax_error("expected identifier in global var decl",
+                               name_tok.get_pos().row,
+                               name_tok.get_pos().column);
+    }
+    const uint32_t name_idx = idx++;
+
+    auto var = std::make_unique<AST::VariableDecl>();
+    var->ref_type = type_idx;
+    var->ref_idx = name_idx;
+    var->is_const = is_const;
+
+    check_eof(idx);
+    const auto& next = source_manager.get(idx);
+    if (next.get_type() == TokenType::SEMICOLON) {
+        if (is_const) {
+            throw vm::syntax_error("const global variable must be initialized",
+                                   next.get_pos().row, next.get_pos().column);
+        }
+        idx++;
+        return var;
+    }
+
+    if (next.get_type() != TokenType::SYMBOL_ASSIGN) {
+        throw vm::syntax_error("expected '=' or ';' in global var decl",
+                               next.get_pos().row, next.get_pos().column);
+    }
+    idx++;
+
+    auto expr = pratt_parse(idx, 0);
+    check_eof(idx);
+    check_semicolon(idx++);
+
+    auto assign = std::make_unique<AST::AssignStmt>();
+    assign->kids.push_back(std::move(var));
+    assign->kids.push_back(std::move(expr));
+    return assign;
 }
 
 std::unique_ptr<AST::FunctionDecl> Parser::parse_func(uint32_t& idx) {
@@ -239,7 +294,7 @@ void Parser::parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
                                token.get_pos().column);
     }
 
-    if (type == TokenType::KEYWORD_TYPE) {
+    if (type == TokenType::KEYWORD_TYPE || type == TokenType::KEYWORD_CONST) {
         parse_func_assign(idx, cstmt);
         return;
     }
@@ -280,10 +335,17 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
     if (idx >= source_manager.size())
         throw vm::syntax_error("incorrect end of file", 0, 0);
 
+    bool is_const = false;
+    if (source_manager.get(idx).get_type() == TokenType::KEYWORD_CONST) {
+        is_const = true;
+        idx++;
+        check_eof(idx);
+    }
+
     // left side of assigning operation
     const auto& f = source_manager.get(idx);
     if (f.get_type() == TokenType::KEYWORD_TYPE) {
-        // int a = ...
+        // [const] int a = ...
         const uint32_t idx_type = idx++;
         if (idx >= source_manager.size())
             throw vm::syntax_error("no variable name", f.get_pos().row,
@@ -297,10 +359,11 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
         auto var = std::make_unique<AST::VariableDecl>();
         var->ref_type = idx_type;
         var->ref_idx = idx;
+        var->is_const = is_const;
         astmt->kids.push_back(std::move(var));
         idx++;
 
-    } else if (f.get_type() == TokenType::IDENTIFIER) {
+    } else if (!is_const && f.get_type() == TokenType::IDENTIFIER) {
         // a = ...
         auto ref_var = std::make_unique<AST::RefVarDecl>();
         ref_var->ref_idx = idx;
@@ -347,7 +410,23 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
     const auto& token = source_manager.get(idx);
     auto        type = token.get_type();
     if (type == TokenType::IDENTIFIER) {
-        if (check_func_decl(idx)) {
+        if (check_namespace_decl(idx)) {
+            auto temp = std::make_unique<AST::FuncCallDecl>();
+            temp->has_namespace = true;
+            temp->ref_ns = idx++;
+            check_eof(idx);
+            idx++;  // skip '$'
+            check_eof(idx);
+            temp->ref_idx = idx++;
+            check_eof(idx);
+            const auto& lp = source_manager.get(idx++);
+            if (lp.get_lexeme() != "(") {
+                throw vm::syntax_error("expected '(' after namespaced call",
+                                       lp.get_pos().row, lp.get_pos().column);
+            }
+            parse_func_args(idx, *temp);
+            fuck = std::move(temp);
+        } else if (check_func_decl(idx)) {
             auto t_idx = idx;
             idx += 2;
 
@@ -670,16 +749,14 @@ void Parser::check_eof(uint32_t idx) {
 }
 
 bool Parser::check_func_decl(uint32_t idx) {
-    if (idx + 1 >= source_manager.size())
-        throw vm::syntax_error("unexpected end of file", 0, 0);
+    if (idx + 1 >= source_manager.size()) return false;
 
     const auto& p = source_manager.get(idx + 1);
     return p.get_type() == TokenType::SYMBOL && p.get_lexeme() == "(";
 }
 
 bool Parser::check_namespace_decl(uint32_t idx) {
-    if (idx + 1 >= source_manager.size())
-        throw vm::syntax_error("unexected eof", 0, 0);
+    if (idx + 1 >= source_manager.size()) return false;
 
     const auto& p = source_manager.get(idx + 1);
     return p.get_type() == TokenType::MURRSPACE_SYMBOL;

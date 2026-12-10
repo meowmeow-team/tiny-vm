@@ -27,6 +27,7 @@ std::string Token::type_to_str(TokenType type) noexcept {
         {TokenType::KEYWORD, "KEYWORD"},
         {TokenType::KEYWORD_TYPE, "KEYWORD_TYPE"},
         {TokenType::KEYWORD_RET, "KEYWORD_RET"},
+        {TokenType::KEYWORD_CONST, "KEYWORD_CONST"},
         {TokenType::KEYWORD_MURRSPACE, "KEYWORD_MURRSPACE"},
         {TokenType::IDENTIFIER, "IDENTIFIER"},
         {TokenType::OPERATOR, "OPERATOR"},
@@ -57,6 +58,7 @@ TokenType Token::str_to_type(const std::string& s) noexcept {
         {"KEYWORD", TokenType::KEYWORD},
         {"KEYWORD_TYPE", TokenType::KEYWORD_TYPE},
         {"KEYWORD_RET", TokenType::KEYWORD_RET},
+        {"KEYWORD_CONST", TokenType::KEYWORD_CONST},
         {"KEYWORD_MURRSPACE", TokenType::KEYWORD_MURRSPACE},
         {"IDENTIFIER", TokenType::IDENTIFIER},
         {"OPERATOR", TokenType::OPERATOR},
@@ -68,7 +70,6 @@ TokenType Token::str_to_type(const std::string& s) noexcept {
         {"STRING_SYMBOL", TokenType::STRING_SYMBOL},
         {"CHAR_LITERAL", TokenType::CHAR_LITERAL},
         {"STRING_LITERAL", TokenType::STRING_LITERAL},
-        {"CHAR_LITERAL", TokenType::CHAR_LITERAL},
         {"DOT", TokenType::DOT},
         {"SEMICOLON", TokenType::SEMICOLON},
         {"UNKNOWN", TokenType::UNKNOWN}};

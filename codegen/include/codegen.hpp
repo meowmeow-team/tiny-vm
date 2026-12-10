@@ -19,6 +19,7 @@ class CodeGen {
         std::unordered_map<uint8_t, VarMeta::Type> types;
         std::unordered_map<std::string, size_t>    remaining_uses;
         std::vector<std::string>                   dead_vars;
+        std::vector<std::vector<std::string>>      block_scopes;
         std::array<bool, 32>                       used_regs{};
     };
 
@@ -36,6 +37,7 @@ class CodeGen {
     std::string cur_ms;
 
     int next_arg;
+    int loop_depth;
 
     bool      cur_is_func;
     ScopeMeta cur_meta;
@@ -59,6 +61,9 @@ class CodeGen {
     void gen_var_decl(AST::VariableDecl* decl);
     void gen_assign_decl(AST::AssignStmt* stmt);
     void gen_ret_stmt(AST::RetStmt* stmt);
+    void gen_if(AST::IfStmt* stmt);
+    void gen_while(AST::WhileStmt* stmt);
+    void gen_for(AST::ForStmt* stmt);
 
     void gen_expression(AST::Node* stmt, VarMeta& var_meta);
 
@@ -67,6 +72,8 @@ class CodeGen {
 
     void consume_var(const std::string& name);
     void flush_dead_vars();
+    void push_block_scope();
+    void pop_block_scope();
 
     void push_scope_meta(const std::string& name, const std::string& type);
 
@@ -77,7 +84,9 @@ class CodeGen {
     static Opcode op_to_opcode(std::string_view op);
 
    private:
-    void gen_msl_func(const std::string& name);
+    void     gen_msl_func(const std::string& name);
+    std::any eval_global_init(AST::Node* node, const std::string& type_lex);
+    int32_t  eval_global_int(AST::Node* node);
 
     static std::any convert_lexeme(const Token& type, Token* value);
 };
