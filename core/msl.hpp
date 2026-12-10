@@ -13,9 +13,11 @@ namespace msl {
 static const std::string                                     msl_name = "meow";
 static const std::unordered_map<std::string, semantic::Func> funcs = {
     {"print",
+     semantic::Func(semantic::VOID, semantic::FUNCTION, {semantic::INT})},
+    {"putc",
      semantic::Func(semantic::VOID, semantic::FUNCTION, {semantic::INT})}};
 static const std::unordered_map<std::string, Opcode> funcs_opcode{
-    {"print", Opcode::PRINT}};
+    {"print", Opcode::PRINT}, {"putc", Opcode::PUTC}};
 
 bool           contains(const std::string& name) noexcept;
 semantic::Func get(const std::string& name);

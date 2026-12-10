@@ -521,6 +521,9 @@ void CodeGen::gen_msl_func(const std::string& name) {
         case Opcode::PRINT:
             chunk.byte_code.push_ins(opcode);
             break;
+        case Opcode::PUTC:
+            chunk.byte_code.push_ins(opcode);
+            break;
         default:
             throw vm::codegen_error("unknown msl func");
     }
