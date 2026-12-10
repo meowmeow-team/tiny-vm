@@ -60,6 +60,10 @@ FuncCallDecl::FuncCallDecl()
 
 BinaryOperation::BinaryOperation() : Node(BINARY_OPERATION) {}
 
+ArrayDecl::ArrayDecl() : Node(ARRAY_DECL), ref_type(0), size(0) {}
+
+ArrayRefDecl::ArrayRefDecl() : Node(ARRAY_REF_DECL), idx(0) {}
+
 IfStmt::IfStmt() : Node(IF_STMT) {}
 
 WhileStmt::WhileStmt() : Node(WHILE_STMT) {}

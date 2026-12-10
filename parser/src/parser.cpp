@@ -240,6 +240,10 @@ void Parser::parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
     }
 
     if (type == TokenType::KEYWORD_TYPE) {
+        if (check_array_decl(idx)) {
+            parse_array_decl(idx, cstmt);
+            return;
+        }
         parse_func_assign(idx, cstmt);
         return;
     }
@@ -336,6 +340,36 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
 
     idx++;
     cstmt.kids.push_back(std::move(astmt));
+}
+
+void Parser::parse_array_decl(uint32_t& idx, AST::CompoundStmt& cstmt) {
+    // int a[2] = ...;
+    auto fuck = std::make_unique<AST::ArrayDecl>();
+    fuck->ref_type = idx++;
+
+    fuck->ref_idx = idx;
+    const auto& name = source_manager.get(idx++);
+    if (name.get_type() != TokenType::IDENTIFIER)
+        throw vm::syntax_error("expected the identifier for array decl",
+                               name.get_pos().row, name.get_pos().column);
+
+    fuck->size = parse_indexing(idx);
+
+    const auto& as = source_manager.get(idx++);
+    if (as.get_type() != TokenType::SYMBOL_ASSIGN)
+        throw vm::syntax_error("expected the symbol assign", as.get_pos().row,
+                               as.get_pos().column);
+
+    const auto& skobka = source_manager.get(idx++);
+    if (skobka.get_type() != TokenType::SYMBOL || skobka.get_lexeme() != "(")
+        throw vm::syntax_error("expected the ( for array assign",
+                               skobka.get_pos().row, skobka.get_pos().column);
+
+    parse_func_params(idx, fuck->kids);
+
+    if (!fuck) throw vm::syntax_error("failed to parse array decl", 0, 0);
+
+    cstmt.kids.push_back(std::move(fuck));
 }
 
 // TODO make it possible to call some functions
@@ -684,4 +718,26 @@ bool Parser::check_namespace_decl(uint32_t idx) {
 
     const auto& p = source_manager.get(idx + 1);
     return p.get_type() == TokenType::MURRSPACE_SYMBOL;
+}
+
+bool Parser::check_array_decl(uint32_t idx) {
+    if (idx + 2 >= source_manager.size())
+        throw vm::syntax_error("unexpected eof", 0, 0);
+
+    return source_manager.get(idx + 2).get_type() == TokenType::SYMBOL_IDX_LEFT;
+}
+
+uint32_t Parser::parse_indexing(uint32_t& idx) {
+    idx++;
+    const auto& num = source_manager.get(idx++);
+    if (num.get_type() != TokenType::NUMBER)
+        throw vm::syntax_error("expected a number for array", num.get_pos().row,
+                               num.get_pos().column);
+
+    const auto& rhs = source_manager.get(idx++);
+    if (rhs.get_type() != TokenType::SYMBOL_IDX_RIGHT)
+        throw vm::syntax_error("expected the indexing right side symbol",
+                               rhs.get_pos().row, rhs.get_pos().column);
+
+    return std::stoi(num.get_lexeme());
 }

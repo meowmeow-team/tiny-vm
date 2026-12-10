@@ -23,9 +23,13 @@ int meow(){
 
     char c = why_z();
     b = cat(a, b);
+    
+    int d[3] = (1, 2, 3);
+    int e[3];
+
+    e = {4, 5, 6};
+    e[1] = 67;
 
     return b;
 }
-
-// TODO something wrong with func pars
 

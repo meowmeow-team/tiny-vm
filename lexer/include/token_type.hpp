@@ -10,6 +10,8 @@ enum class TokenType {
     NUMBER,
     LINE_COMMENT,
     SYMBOL,
+    SYMBOL_IDX_LEFT,
+    SYMBOL_IDX_RIGHT,
     SYMBOL_ASSIGN,
     MURRSPACE_SYMBOL,
     STRING_SYMBOL,

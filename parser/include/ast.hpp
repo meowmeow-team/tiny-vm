@@ -21,12 +21,14 @@ enum NodeType {
     INT_LITERAL_DECL,  // 10
     FUNC_CALL_DECL,
     BINARY_OPERATION,
-    IF_STMT,
+    ARRAY_DECL,
+    ARRAY_REF_DECL,
+    IF_STMT,  // 15
     WHILE_STMT,
-    FOR_STMT,  // 15
+    FOR_STMT,
     RET_STMT,
     CHAR_LITERAL_DECL,
-    UNARY_OPERATION
+    UNARY_OPERATION  // 20
 };
 
 struct Node {
@@ -127,6 +129,19 @@ struct FuncCallDecl : public Node {
 
 struct BinaryOperation : public Node {
     BinaryOperation();
+};
+
+// kids are arg decl
+struct ArrayDecl : public Node {
+    ArrayDecl();
+    uint32_t ref_type;
+    uint32_t size;
+};
+
+// kids are arg decl too
+struct ArrayRefDecl : public Node {
+    ArrayRefDecl();
+    uint32_t idx;
 };
 
 // for if-statements if (cond) {...} else {...}

@@ -45,7 +45,7 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::keywords = {
 const std::unordered_map<char, TokenType> TypeHolder::symbols = {
     {'{', TokenType::SYMBOL},           {'}', TokenType::SYMBOL},
     {'(', TokenType::SYMBOL},           {')', TokenType::SYMBOL},
-    {'[', TokenType::SYMBOL},           {']', TokenType::SYMBOL},
+    {'[', TokenType::SYMBOL_IDX_LEFT},  {']', TokenType::SYMBOL_IDX_RIGHT},
     {'"', TokenType::STRING_SYMBOL},    {'\'', TokenType::CHAR_LITERAL},
     {';', TokenType::SEMICOLON},        {'.', TokenType::DOT},
     {',', TokenType::SYMBOL},           {'=', TokenType::SYMBOL_ASSIGN},

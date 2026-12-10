@@ -34,6 +34,7 @@ class Parser {
     void parse_func_body(uint32_t& idx, AST::FunctionDecl& func);
     void parse_func_decl(uint32_t& idx, AST::CompoundStmt& cstmt);
     void parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt);
+    void parse_array_decl(uint32_t& idx, AST::CompoundStmt& cstmt);
 
     std::unique_ptr<AST::Node> pratt_parse(
         uint32_t& idx,
@@ -55,4 +56,7 @@ class Parser {
     void check_eof(uint32_t idx);
     bool check_func_decl(uint32_t idx);
     bool check_namespace_decl(uint32_t idx);
+    bool check_array_decl(uint32_t idx);
+
+    uint32_t parse_indexing(uint32_t& idx);
 };
