@@ -61,6 +61,14 @@ std::ostream& operator<<(std::ostream& out, const ByteCode& bc) {
     return out;
 }
 
+void ByteCode::patch_jump(size_t idx, size_t target) {
+    if (idx >= src.size()) throw vm::byte_code_error("failed to patch jump");
+    if (target > 0xFFFF)
+        throw vm::byte_code_error("jump target exceeds 16-bit limit");
+    src[idx].rs1 = static_cast<uint8_t>((target >> 8) & 0xFF);
+    src[idx].rs2 = static_cast<uint8_t>(target & 0xFF);
+}
+
 void ByteCode::patch_rs1(size_t idx, uint8_t val) {
     if (idx >= src.size()) throw vm::byte_code_error("failed to patch ins");
     src[idx].rs1 = val;

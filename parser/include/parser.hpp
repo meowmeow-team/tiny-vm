@@ -26,6 +26,7 @@ class Parser {
    private:
     std::unique_ptr<AST::Node> resolve(uint32_t& idx);
 
+    std::unique_ptr<AST::Node>          parse_global_var(uint32_t& idx);
     std::unique_ptr<AST::FunctionDecl>  parse_func(uint32_t& idx);
     std::unique_ptr<AST::MurrspaceDecl> parse_murrspace(uint32_t& idx);
     void parse_func_def(uint32_t& idx, AST::FunctionDecl& func);

@@ -103,6 +103,7 @@ struct VariableDecl : public Node {
 
     uint32_t ref_type;  // identical shithole like the ref_idx, but this thing
                         // is a reference to the token with this variable type
+    bool     is_const;
 };
 
 // just a reference to the another variable

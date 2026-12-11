@@ -86,7 +86,7 @@ TEST_CASE("SymbolTable: stores and searches typed symbols",
     SymbolTable<semantic::Var>  vars;
     SymbolTable<semantic::Func> funcs;
     const semantic::Var  var{semantic::Type::INT, semantic::Group::VARIABLE};
-    const semantic::Func func{{semantic::Type::VOID, semantic::Group::FUNCTION}, {}};
+    const semantic::Func func{semantic::Type::VOID, semantic::Group::FUNCTION, {}};
 
     REQUIRE_FALSE(vars.contains("counter"));
 

@@ -15,6 +15,14 @@ void Chunk::push_gl_var(const std::string& name, std::any value) {
 
 std::any Chunk::get_gl(size_t idx) const { return gl_pool.at(idx); }
 
+void Chunk::set_gl(size_t idx, std::any value) {
+    if (idx >= gl_pool.size())
+        throw vm::codegen_error("global index out of bounds");
+    gl_pool[idx] = std::move(value);
+}
+
+size_t Chunk::get_gl_size() const noexcept { return gl_pool.size(); }
+
 size_t Chunk::find_gl_idx(const std::string& name) const {
     auto it = gl_name_pool.find(name);
     if (it == gl_name_pool.end())

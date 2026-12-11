@@ -63,10 +63,12 @@ enum Group { VARIABLE, FUNCTION };
 
 struct Var {
     Var() = default;
-    Var(Type type, Group group) : type(type), group(group) {}
+    Var(Type type, Group group, bool is_const = false)
+        : type(type), group(group), is_const(is_const) {}
     Type  type;   // type of variable
     Group group;  // just indentifier of the class, instead of static_cast or
                   // typeid
+    bool  is_const = false;
 };
 
 struct Func : public Var {

@@ -27,7 +27,7 @@ class Analyzer {
     std::string cur_var_name;
     bool        is_var_decl;
 
-    std::string_view cur_func_name;
+    std::string cur_func_name;
 
    private:
     void process_murrspace(AST::MurrspaceDecl* decl);
@@ -56,4 +56,7 @@ class Analyzer {
     semantic::Func       find_func_meta(const std::string& name) const;
     semantic::Func       find_func_meta(const std::string& ms,
                                         const std::string& name) const;
+    std::string          qualified_func_name() const;
+    bool                 is_ref_const(const Token&      name,
+                                      const SymHandler& sym) const;
 };

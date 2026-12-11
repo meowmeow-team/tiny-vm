@@ -9,6 +9,7 @@ Analyzer::Analyzer(SourceManager& source_manager)
     : source_manager(source_manager),
       gl_sym(),
       is_murrspace(false),
+      cur_ms_name(),
       var_usage(),
       cur_var_name(),
       is_var_decl(false),
@@ -25,13 +26,26 @@ Analyzer::Analyzer(SourceManager& source_manager)
  * }
  * "
  */
+std::string Analyzer::qualified_func_name() const {
+    return is_murrspace ? (cur_func_name + "$" + cur_ms_name) : cur_func_name;
+}
+
+bool Analyzer::is_ref_const(const Token& name, const SymHandler& sym) const {
+    if (sym.vrs.contains(name.get_lexeme())) {
+        return sym.vrs.get(name.get_lexeme()).is_const;
+    }
+    if (!sym.is_global && gl_sym.vrs.contains(name.get_lexeme())) {
+        return gl_sym.vrs.get(name.get_lexeme()).is_const;
+    }
+    return false;
+}
 
 void Analyzer::process_unit(AST::UnitDecl* unit) {
     var_usage.clear();
     if (!unit) throw vm::semantic_error("ast unit is nullptr");
 
-    remb_funcs(unit);  // remembering function names for
-                       // future possible calling, etc
+    remb_funcs(unit); // remembering function names for
+                      // future possible calling, etc
 
     for (const auto& kid : unit->kids) {
         if (!kid) throw vm::semantic_error("processing unit: kid is nullptr");
@@ -47,8 +61,11 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
         }
 
         if (kid->type == AST::NodeType::VARIABLE_DECL) {
-            process_var_decl(static_cast<AST::VariableDecl*>(kid.get()),
-                             gl_sym);
+            auto* vdecl = static_cast<AST::VariableDecl*>(kid.get());
+            if (vdecl->is_const) {
+                throw vm::semantic_error("const variable must be initialized");
+            }
+            process_var_decl(vdecl, gl_sym);
             continue;
         }
 
@@ -90,7 +107,7 @@ void Analyzer::process_murrspace(AST::MurrspaceDecl* decl) {
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
-    SymHandler lc_sym{};  // local sym handler for only that func
+    SymHandler lc_sym{}; // local sym handler for only that func
 
     cur_func_name = source_manager.get(func->ref_idx).get_lexeme();
 
@@ -109,6 +126,8 @@ void Analyzer::process_func(AST::FunctionDecl* func) {
 
         throw vm::semantic_error("failed to process func: unknown kid");
     }
+
+    cur_func_name.clear();
 }
 
 // adding only to local sym table
@@ -117,7 +136,7 @@ void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& type = source_manager.get(param->ref_type);
 
     lc_sym.push_vr(name.get_lexeme(), type.get_lexeme());
-    var_usage[std::string(cur_func_name)].try_emplace(name.get_lexeme(), 0);
+    var_usage[qualified_func_name()].try_emplace(name.get_lexeme(), 0);
 }
 
 void Analyzer::process_body(AST::CompoundStmt* stmt, SymHandler& lc_sym) {
@@ -160,9 +179,9 @@ void Analyzer::process_var_decl(AST::VariableDecl* decl, SymHandler& sym) {
     if (SymHandler::convert_type(type.get_lexeme()) == semantic::Type::VOID) {
         throw vm::semantic_error("variable cannot have void type");
     }
-    sym.push_vr(name.get_lexeme(), type.get_lexeme());
+    sym.push_vr(name.get_lexeme(), type.get_lexeme(), decl->is_const);
     if (!sym.is_global && !cur_func_name.empty()) {
-        var_usage[std::string(cur_func_name)].try_emplace(name.get_lexeme(), 0);
+        var_usage[qualified_func_name()].try_emplace(name.get_lexeme(), 0);
     }
 
     cur_var_name = name.get_lexeme();
@@ -174,7 +193,7 @@ void Analyzer::process_ref_var_decl(AST::RefVarDecl* decl, SymHandler& sym) {
 
     if (sym.vrs.contains(name.get_lexeme())) {
         if (!sym.is_global && !cur_func_name.empty()) {
-            var_usage[std::string(cur_func_name)][name.get_lexeme()]++;
+            var_usage[qualified_func_name()][name.get_lexeme()]++;
         }
         cur_var_name = name.get_lexeme();
         return;
@@ -210,7 +229,9 @@ void Analyzer::process_assign_decl(AST::AssignStmt* stmt, SymHandler& sym) {
         process_ref_var_decl(decl, sym);
 
         const auto& name = source_manager.get(decl->ref_idx);
-
+        if (is_ref_const(name, sym)) {
+            throw vm::semantic_error("cannot reassign const variable");
+        }
         lhs_type = find_ref_meta(name, sym);
     } else
         throw vm::semantic_error("failed to process assign: invalid lhs");
@@ -246,7 +267,7 @@ void Analyzer::process_expression(AST::Node* node, SymHandler& table,
             if (vt == type) {
                 if (!table.is_global && table.vrs.contains(name.get_lexeme()) &&
                     !cur_func_name.empty()) {
-                    var_usage[std::string(cur_func_name)][name.get_lexeme()]++;
+                    var_usage[qualified_func_name()][name.get_lexeme()]++;
                 }
                 break;
             }
@@ -305,11 +326,10 @@ semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
         func = find_func_meta(name.get_lexeme());
     }
 
-    std::cout << "func pars: " << func.pars.size() << std::endl;
-    std::cout << "decl kids: " << decl->kids.size() << std::endl;
-    if (func.pars.size() != decl->kids.size())
+    if (func.pars.size() != decl->kids.size()) {
         throw vm::semantic_error(
-            "size of pars in meta doesnt fit with node size");
+            "failed to process func call: wrong amount of args");
+    }
 
     for (size_t i = 0; i < func.pars.size(); ++i) {
         auto arg = decl->kids[i].get();
@@ -323,7 +343,7 @@ semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
             }
             if (lc_sym.vrs.contains(var_name.get_lexeme()) &&
                 !cur_func_name.empty()) {
-                var_usage[std::string(cur_func_name)][var_name.get_lexeme()]++;
+                var_usage[qualified_func_name()][var_name.get_lexeme()]++;
             }
         } else {
             process_expression(arg, lc_sym, func.pars[i]);
@@ -339,7 +359,7 @@ void Analyzer::process_ret_stmt(AST::RetStmt* stmt, SymHandler& table) {
             "failed to process return stmt: invalid size of kids");
     }
 
-    const auto& func = find_func_meta(std::string(cur_func_name));
+    const auto func = find_func_meta(cur_func_name);
     if (func.type == semantic::Type::VOID) {
         throw vm::semantic_error(
             "failed to process return stmt: void function cannot return a "
@@ -370,11 +390,15 @@ void Analyzer::save_func(AST::FunctionDecl* func) {
 
     gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
 
-    for (const auto& kid : func->kids) {
-        if (kid->type == AST::PARAM_DECL) {
-            gl_sym.push_par(name.get_lexeme(), type.get_lexeme());
-            continue;
+    for (const auto& fkid : func->kids) {
+        if (!fkid || fkid->type != AST::NodeType::PARAM_DECL) continue;
+        auto*       param = static_cast<AST::ParamDecl*>(fkid.get());
+        const auto& ptype = source_manager.get(param->ref_type);
+        if (SymHandler::convert_type(ptype.get_lexeme()) ==
+            semantic::Type::VOID) {
+            throw vm::semantic_error("parameter cannot have void type");
         }
+        gl_sym.push_par(name.get_lexeme(), ptype.get_lexeme());
     }
 }
 
@@ -391,15 +415,10 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
         if (kid->type != AST::FUNC_DECL)
             throw vm::semantic_error("murrspace can contains only funcs");
 
-        auto func = static_cast<AST::FunctionDecl*>(kid.get());
-
+        auto*       func = static_cast<AST::FunctionDecl*>(kid.get());
         const auto& name = source_manager.get(func->ref_idx);
         const auto& type = source_manager.get(func->ref_type);
 
-        if (gl_sym.fncs.contains(name.get_lexeme()))
-            throw vm::semantic_error("that name of func already exists");
-
-        gl_sym.push_fn(name.get_lexeme(), type.get_lexeme());
         gl_sym.push_fn_ms(ms.get_lexeme(), name.get_lexeme(),
                           type.get_lexeme());
 
@@ -411,7 +430,8 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
                 semantic::Type::VOID) {
                 throw vm::semantic_error("parameter cannot have void type");
             }
-            gl_sym.push_par(name.get_lexeme(), ptype.get_lexeme());
+            gl_sym.push_par_ms(ms.get_lexeme(), name.get_lexeme(),
+                               ptype.get_lexeme());
         }
     }
 }
@@ -429,7 +449,10 @@ const semantic::Type Analyzer::find_ref_meta(const Token& name,
 }
 
 semantic::Func Analyzer::find_func_meta(const std::string& name) const {
-    if (is_murrspace) return find_func_meta(cur_ms_name, name);
+    if (is_murrspace) {
+        const auto& murr = gl_sym.mss.get(cur_ms_name);
+        if (murr.src.contains(name)) return murr.src.get(name);
+    }
     return gl_sym.fncs.get(name);
 }
 
@@ -438,6 +461,7 @@ semantic::Func Analyzer::find_func_meta(const std::string& ms,
     const auto& murr = gl_sym.mss.get(ms);
     return murr.src.get(name);
 }
+
 void Analyzer::process_if(AST::IfStmt* stmt, SymHandler& lc_sym) {
     if (stmt->kids.size() < 2 || !stmt->kids[0] || !stmt->kids[1]) {
         throw vm::semantic_error("failed to process if: invalid kids");

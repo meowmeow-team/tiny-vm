@@ -25,6 +25,7 @@ class ByteCode {
 
     friend std::ostream& operator<<(std::ostream& out, const ByteCode& bc);
     void patch_rs1(size_t idx, uint8_t val);
+    void patch_jump(size_t idx, size_t target);
 
    private:
     std::vector<Instruction> src;  // all program instructions

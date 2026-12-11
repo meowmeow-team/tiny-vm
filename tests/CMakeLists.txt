@@ -10,9 +10,6 @@ add_executable(unit_tests
     test_semantic_analysis.cpp
     test_semantic_randomized.cpp
     test_optimizer_randomized.cpp
-    ../core/logger.cpp
-    ../core/exception.cpp
-    ../core/source_manager.cpp
 )
 
 target_include_directories(unit_tests PRIVATE 
@@ -32,6 +29,7 @@ target_link_libraries(unit_tests PRIVATE
     semantic_analysis
     codegen-module
     virtual-machine
+    core
 )
 
 include(Catch)

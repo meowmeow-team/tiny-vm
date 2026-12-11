@@ -12,10 +12,10 @@ if(COMPILER_CACHE)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    include(CheckCXXCompilerFlag)
+    include(CheckLinkerFlag)
     foreach(linker IN ITEMS mold lld)
-        check_cxx_compiler_flag("-fuse-ld=${linker}" HAVE_LINKER_${linker})
-        if(HAVE_LINKER_${linker})
+        check_linker_flag(CXX "-fuse-ld=${linker}" HAVE_LINKER_FLAG_${linker})
+        if(HAVE_LINKER_FLAG_${linker})
             add_link_options("-fuse-ld=${linker}")
             break()
         endif()
@@ -61,13 +61,13 @@ endforeach()
 
 add_executable(tiny-vm core/main.cpp)
 target_link_libraries(tiny-vm PRIVATE
-    core
     lexer
     parser
     semantic_analysis
     optimizer
     codegen-module
     virtual-machine
+    core
 )
 
 

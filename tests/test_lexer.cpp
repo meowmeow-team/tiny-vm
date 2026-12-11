@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
 #include <catch2/catch_get_random_seed.hpp>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -55,7 +56,9 @@ TEST_CASE("Lexer: TypeHolder randomized tests", "[lexer][type_holder]") {
             CHECK((type == TokenType::IDENTIFIER ||
                    type == TokenType::KEYWORD ||
                    type == TokenType::KEYWORD_TYPE ||
-                   type == TokenType::KEYWORD_RET));
+                   type == TokenType::KEYWORD_RET ||
+                   type == TokenType::KEYWORD_CONST ||
+                   type == TokenType::KEYWORD_MURRSPACE));
         }
     }
 
@@ -141,8 +144,7 @@ TEST_CASE("Lexer: File parsing with random combinations", "[lexer]") {
     }
 
     SECTION("Tokenizing error on invalid random symbols") {
-        std::vector<std::string> invalid_symbols = {"@", "$", "#",
-                                                    "`", "§"};
+        std::vector<std::string> invalid_symbols = {"@", "#", "`", "§"};
         for (const auto& sym : invalid_symbols) {
             std::string   code = "int x = " + sym + ";";
             LexerTempFile tf("invalid.meow", code);

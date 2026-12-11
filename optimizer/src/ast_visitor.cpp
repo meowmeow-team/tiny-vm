@@ -21,6 +21,9 @@ void ASTOptimizerVisitor::visit(std::unique_ptr<AST::Node>& node) {
         case AST::UNARY_OPERATION:
             on_unary(node);
             break;
+        case AST::REF_VAR_DECL:
+            on_ref_var(node);
+            break;
         case AST::ASSIGN_STMT:
             on_assign(node);
             break;
@@ -43,6 +46,7 @@ void ASTOptimizerVisitor::visit(std::unique_ptr<AST::Node>& node) {
 
 void ASTOptimizerVisitor::on_binary(std::unique_ptr<AST::Node>&) {}
 void ASTOptimizerVisitor::on_unary(std::unique_ptr<AST::Node>&) {}
+void ASTOptimizerVisitor::on_ref_var(std::unique_ptr<AST::Node>&) {}
 void ASTOptimizerVisitor::on_assign(std::unique_ptr<AST::Node>&) {}
 void ASTOptimizerVisitor::on_if(std::unique_ptr<AST::Node>&) {}
 void ASTOptimizerVisitor::on_while(std::unique_ptr<AST::Node>&) {}
