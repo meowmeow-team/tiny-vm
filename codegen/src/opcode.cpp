@@ -32,6 +32,7 @@ std::string opcode::opcode_to_str(Opcode opcode) {
         {Opcode::CALL_DISCARD, "CALL_DISCARD"},
         {Opcode::RET, "RET"},
         {Opcode::PRINT, "PRINT"},
+        {Opcode::PUTC, "PUTC"},
         {Opcode::HALT, "HALT"},
         {Opcode::BIT_AND, "BIT_AND"},
         {Opcode::BIT_OR, "BIT_OR"},

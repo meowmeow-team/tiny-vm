@@ -332,10 +332,8 @@ semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
     }
 
     for (size_t i = 0; i < func.pars.size(); ++i) {
-        AST::Node* arg = decl->kids[i].get();
-        if (!arg) {
-            throw vm::semantic_error("failed to process func call: null arg");
-        }
+        auto arg = decl->kids[i].get();
+        if (!arg) continue;
 
         if (arg->type == AST::ARG_DECL) {
             const auto& var_name = source_manager.get(arg->ref_idx);

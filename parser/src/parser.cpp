@@ -484,6 +484,8 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
         fuck = std::move(op);
     }
 
+    if (!fuck) throw vm::syntax_error("pratt is returning an nullptr", 0, 0);
+
     return fuck;
 }
 
@@ -718,10 +720,8 @@ void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
     }
 
     while (idx < source_manager.size()) {
-        auto arg = pratt_parse(idx, 0);
-        decl.kids.push_back(std::move(arg));
-
         check_eof(idx);
+
         const auto& sep = source_manager.get(idx);
         if (sep.get_type() == TokenType::SYMBOL && sep.get_lexeme() == ")") {
             idx++;
@@ -732,9 +732,10 @@ void Parser::parse_func_args(uint32_t& idx, AST::FuncCallDecl& decl) {
             continue;
         }
 
-        throw vm::syntax_error(
-            "expected ',' or ')' after argument in func call",
-            sep.get_pos().row, sep.get_pos().column);
+        auto arg = pratt_parse(idx, 0);
+        if (!arg) throw vm::syntax_error("pratt parse returned nullptr", 0, 0);
+
+        decl.kids.push_back(std::move(arg));
     }
 
     throw vm::syntax_error("unexpected end of file while parsing func args", 0,

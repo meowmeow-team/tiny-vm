@@ -31,102 +31,6 @@ void VM::disable_logging() noexcept {
     if (out) out = nullptr;
 }
 
-void VM::verify() const {
-    auto& bc = const_cast<ByteCode&>(chunk.byte_code);
-
-    auto check_reg = [](uint8_t r) {
-        if (r >= REG_AMOUNT) {
-            throw vm::vms_error("register index out of bounds");
-        }
-    };
-
-    for (size_t i = 0; i < bc.get_size(); ++i) {
-        const auto ins = bc.get_ins(i);
-        switch (ins.opcode) {
-            case Opcode::ADD:
-            case Opcode::SUB:
-            case Opcode::MUL:
-            case Opcode::DIV:
-            case Opcode::EQ:
-            case Opcode::NEQ:
-            case Opcode::LT:
-            case Opcode::GT:
-            case Opcode::LE:
-            case Opcode::GE:
-            case Opcode::AND:
-            case Opcode::OR:
-            case Opcode::BIT_AND:
-            case Opcode::BIT_OR:
-            case Opcode::BIT_XOR:
-                check_reg(ins.rd);
-                check_reg(ins.rs1);
-                check_reg(ins.rs2);
-                break;
-            case Opcode::MOV:
-            case Opcode::BIT_NOT:
-                check_reg(ins.rd);
-                check_reg(ins.rs1);
-                break;
-            case Opcode::LOAD_CONST:
-            case Opcode::ARG:
-            case Opcode::RET:
-                check_reg(ins.rd);
-                break;
-            case Opcode::LOAD_GL:
-                check_reg(ins.rd);
-                if (ins.rs1 >= chunk.get_gl_size()) {
-                    throw vm::vms_error("global index out of bounds");
-                }
-                break;
-            case Opcode::STORE_GL:
-                check_reg(ins.rs1);
-                if (ins.rd >= chunk.get_gl_size()) {
-                    throw vm::vms_error("global index out of bounds");
-                }
-                break;
-            case Opcode::ARG_GL:
-                if (ins.rd >= chunk.get_gl_size()) {
-                    throw vm::vms_error("global index out of bounds");
-                }
-                break;
-            case Opcode::JMP: {
-                const uint32_t target =
-                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
-                if (target >= bc.get_size()) {
-                    throw vm::vms_error("jump target out of bounds");
-                }
-                break;
-            }
-            case Opcode::JMP_IF_FALSE: {
-                check_reg(ins.rd);
-                const uint32_t target =
-                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
-                if (target >= bc.get_size()) {
-                    throw vm::vms_error("jump target out of bounds");
-                }
-                break;
-            }
-            case Opcode::CALL:
-                check_reg(ins.rd);
-                if (ins.rs1 >= bc.get_size()) {
-                    throw vm::vms_error("call target out of bounds");
-                }
-                break;
-            case Opcode::CALL_DISCARD:
-                if (ins.rs1 >= bc.get_size()) {
-                    throw vm::vms_error("call target out of bounds");
-                }
-                break;
-            case Opcode::PRINT:
-            case Opcode::ARG_CONST:
-            case Opcode::HALT:
-                break;
-            default:
-                throw vm::vms_error("unsupported opcode");
-        }
-    }
-}
-
 void VM::run() {
     fm_stack = {};
     ret_value.reset();
@@ -311,6 +215,12 @@ void VM::execute() {
                 temp_args.fill(0);
                 last_arg = 0;
                 break;
+            case Opcode::PUTC: {
+                int n = handle_input();
+                regs[temp_args[0]] = n;
+                log("executing PUTS: ", temp_args[0], " <- ", n);
+                break;
+            }
             case Opcode::RET: {
                 const int32_t ret_val = regs[ins.rd];
                 const uint8_t dest_reg = fm.ret_reg;
@@ -372,4 +282,10 @@ void VM::out_exit_code() {
     }
 
     log("program ended with exit code: ", val);
+}
+
+int VM::handle_input() {
+    int res;
+    std::cin >> res;
+    return res;
 }
