@@ -44,8 +44,8 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
     var_usage.clear();
     if (!unit) throw vm::semantic_error("ast unit is nullptr");
 
-    remb_funcs(unit); // remembering function names for
-                      // future possible calling, etc
+    remb_funcs(unit);  // remembering function names for
+                       // future possible calling, etc
 
     for (const auto& kid : unit->kids) {
         if (!kid) throw vm::semantic_error("processing unit: kid is nullptr");
@@ -107,7 +107,7 @@ void Analyzer::process_murrspace(AST::MurrspaceDecl* decl) {
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
-    SymHandler lc_sym{}; // local sym handler for only that func
+    SymHandler lc_sym{};  // local sym handler for only that func
 
     cur_func_name = source_manager.get(func->ref_idx).get_lexeme();
 

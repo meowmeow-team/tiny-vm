@@ -35,7 +35,6 @@ void VM::run() {
     fm_stack = {};
     ret_value.reset();
 
-    verify();
     crawling();
     if (fm_stack.empty())
         throw vm::vms_error("entry point function 'meow' not found");

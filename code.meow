@@ -22,7 +22,7 @@ int meow(){
     int b = 20;
 
     char c = why_z();
-    b = cat(a, b);
+    b = mur$cat(a, b);
 
     return b;
 }
