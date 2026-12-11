@@ -17,6 +17,15 @@ Analyzer::Analyzer(SourceManager& source_manager)
     gl_sym.is_global = true;
 }
 
+/*
+ * example:
+ * int lol = 67;
+ *
+ * int main(int a){
+ *      int b = a + 10;
+ * }
+ * "
+ */
 std::string Analyzer::qualified_func_name() const {
     return is_murrspace ? (cur_func_name + "$" + cur_ms_name) : cur_func_name;
 }
@@ -35,7 +44,8 @@ void Analyzer::process_unit(AST::UnitDecl* unit) {
     var_usage.clear();
     if (!unit) throw vm::semantic_error("ast unit is nullptr");
 
-    remb_funcs(unit);
+    remb_funcs(unit); // remembering function names for
+                      // future possible calling, etc
 
     for (const auto& kid : unit->kids) {
         if (!kid) throw vm::semantic_error("processing unit: kid is nullptr");
@@ -97,7 +107,7 @@ void Analyzer::process_murrspace(AST::MurrspaceDecl* decl) {
 }
 
 void Analyzer::process_func(AST::FunctionDecl* func) {
-    SymHandler lc_sym{};
+    SymHandler lc_sym{}; // local sym handler for only that func
 
     cur_func_name = source_manager.get(func->ref_idx).get_lexeme();
 
@@ -120,6 +130,7 @@ void Analyzer::process_func(AST::FunctionDecl* func) {
     cur_func_name.clear();
 }
 
+// adding only to local sym table
 void Analyzer::process_param(AST::ParamDecl* param, SymHandler& lc_sym) {
     const auto& name = source_manager.get(param->ref_idx);
     const auto& type = source_manager.get(param->ref_type);

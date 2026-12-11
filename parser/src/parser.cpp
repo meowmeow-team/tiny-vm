@@ -30,12 +30,15 @@ std::unique_ptr<AST::Node> Parser::resolve(uint32_t& idx) {
 
     const auto& first = source_manager.get(idx);
     if (first.get_type() == TokenType::KEYWORD_MURRSPACE) {
+        // murrspace
         return parse_murrspace(idx);
     }
     if (first.get_type() == TokenType::KEYWORD_CONST) {
+        // const global variable
         return parse_global_var(idx);
     }
     if (first.get_type() == TokenType::KEYWORD_TYPE) {
+        // or global var decl or function
         if (idx + 2 >= source_manager.size())
             throw vm::syntax_error("incomplete decl", first.get_pos().row,
                                    first.get_pos().column);
@@ -43,9 +46,11 @@ std::unique_ptr<AST::Node> Parser::resolve(uint32_t& idx) {
         const auto& as = source_manager.get(idx + 2);
         if (as.get_type() == TokenType::SYMBOL_ASSIGN ||
             as.get_type() == TokenType::SEMICOLON) {
+            // global variable
             return parse_global_var(idx);
         }
         if (as.get_type() == TokenType::SYMBOL) {
+            // function decl
             return parse_func(idx);
         }
     }
