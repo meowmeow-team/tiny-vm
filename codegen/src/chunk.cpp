@@ -23,6 +23,11 @@ void Chunk::set_gl(size_t idx, std::any value) {
 
 size_t Chunk::get_gl_size() const noexcept { return gl_pool.size(); }
 
+const std::unordered_map<std::string, size_t>& Chunk::get_global_names()
+    const noexcept {
+    return gl_name_pool;
+}
+
 size_t Chunk::find_gl_idx(const std::string& name) const {
     auto it = gl_name_pool.find(name);
     if (it == gl_name_pool.end())

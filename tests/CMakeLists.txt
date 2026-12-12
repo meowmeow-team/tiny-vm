@@ -10,6 +10,9 @@ add_executable(unit_tests
     test_semantic_analysis.cpp
     test_semantic_randomized.cpp
     test_optimizer_randomized.cpp
+    test_verifier_randomized.cpp
+    test_asm_disasm_randomized.cpp
+    test_polish_features.cpp
 )
 
 target_include_directories(unit_tests PRIVATE 
@@ -18,6 +21,8 @@ target_include_directories(unit_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/parser/include
     ${CMAKE_SOURCE_DIR}/semantic_analysis/include
     ${CMAKE_SOURCE_DIR}/codegen/include
+    ${CMAKE_SOURCE_DIR}/asm/include
+    ${CMAKE_SOURCE_DIR}/verifier/include
     ${CMAKE_SOURCE_DIR}/vm/include
 )
 
@@ -27,8 +32,10 @@ target_link_libraries(unit_tests PRIVATE
     parser
     optimizer
     semantic_analysis
-    codegen-module
     virtual-machine
+    verifier
+    assembler
+    codegen-module
     core
 )
 

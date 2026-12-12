@@ -6,7 +6,13 @@
 #include "exception.hpp"
 
 ShellHandler::ShellHandler()
-    : file_path(""), is_debug(false), enable_opt(true) {}
+    : file_path(""),
+      is_debug(false),
+      enable_opt(true),
+      verify_only(false),
+      disasm(false),
+      disasm_pc(false),
+      trace_exec(false) {}
 
 void ShellHandler::handle_tag(const std::string& arg) {
     if (arg.size() < 3 || arg[1] != '-')
@@ -19,6 +25,15 @@ void ShellHandler::handle_tag(const std::string& arg) {
         is_debug = true;
     } else if (fi == "opt_off") {
         enable_opt = false;
+    } else if (fi == "verify_only") {
+        verify_only = true;
+    } else if (fi == "disasm") {
+        disasm = true;
+    } else if (fi == "disasm_pc") {
+        disasm = true;
+        disasm_pc = true;
+    } else if (fi == "trace") {
+        trace_exec = true;
     } else {
         throw vm::shell_error("unknown tag");
     }
@@ -46,4 +61,12 @@ void ShellHandler::send_help_desu() {
     std::cout << " --debug_on -> enable debug loggin into the shell"
               << std::endl;
     std::cout << " --opt_off -> disable meowc optimizations" << std::endl;
+    std::cout << " --verify_only -> run static bytecode verifier without executing VM"
+              << std::endl;
+    std::cout << " --disasm -> print .masm disassembly without executing VM"
+              << std::endl;
+    std::cout << " --disasm_pc -> print .masm disassembly with PC comments"
+              << std::endl;
+    std::cout << " --trace -> trace VM instruction execution without AST/token dump"
+              << std::endl;
 }

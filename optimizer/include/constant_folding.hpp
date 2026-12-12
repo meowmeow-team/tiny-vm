@@ -32,5 +32,6 @@ class ConstantFoldingPass : public ASTOptimizerVisitor {
     std::vector<ConstScope> const_scopes;
 
     void                   try_fold(std::unique_ptr<AST::Node>& node);
+    void                   try_simplify_algebraic(std::unique_ptr<AST::Node>& node);
     std::optional<int64_t> lookup_const(const std::string& name) const;
 };

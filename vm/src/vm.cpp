@@ -3,12 +3,19 @@
 #include <iostream>
 
 #include "../../core/exception.hpp"
+#include "../../verifier/include/verifier.hpp"
 
 VM::VM()
-    : out(nullptr), chunk(), func_nesting(0), cur_fm(nullptr), ret_value() {}
+    : out(nullptr),
+      in(&std::cin),
+      chunk(),
+      func_nesting(0),
+      cur_fm(nullptr),
+      ret_value() {}
 
 VM::VM(Chunk chunk)
     : out(nullptr),
+      in(&std::cin),
       chunk(std::move(chunk)),
       func_nesting(0),
       cur_fm(nullptr),
@@ -31,107 +38,16 @@ void VM::disable_logging() noexcept {
     if (out) out = nullptr;
 }
 
-void VM::verify() const {
-    auto& bc = const_cast<ByteCode&>(chunk.byte_code);
-
-    auto check_reg = [](uint8_t r) {
-        if (r >= REG_AMOUNT) {
-            throw vm::vms_error("register index out of bounds");
-        }
-    };
-
-    for (size_t i = 0; i < bc.get_size(); ++i) {
-        const auto ins = bc.get_ins(i);
-        switch (ins.opcode) {
-            case Opcode::ADD:
-            case Opcode::SUB:
-            case Opcode::MUL:
-            case Opcode::DIV:
-            case Opcode::EQ:
-            case Opcode::NEQ:
-            case Opcode::LT:
-            case Opcode::GT:
-            case Opcode::LE:
-            case Opcode::GE:
-            case Opcode::AND:
-            case Opcode::OR:
-            case Opcode::BIT_AND:
-            case Opcode::BIT_OR:
-            case Opcode::BIT_XOR:
-                check_reg(ins.rd);
-                check_reg(ins.rs1);
-                check_reg(ins.rs2);
-                break;
-            case Opcode::MOV:
-            case Opcode::BIT_NOT:
-                check_reg(ins.rd);
-                check_reg(ins.rs1);
-                break;
-            case Opcode::LOAD_CONST:
-            case Opcode::ARG:
-            case Opcode::RET:
-                check_reg(ins.rd);
-                break;
-            case Opcode::LOAD_GL:
-                check_reg(ins.rd);
-                if (ins.rs1 >= chunk.get_gl_size()) {
-                    throw vm::vms_error("global index out of bounds");
-                }
-                break;
-            case Opcode::STORE_GL:
-                check_reg(ins.rs1);
-                if (ins.rd >= chunk.get_gl_size()) {
-                    throw vm::vms_error("global index out of bounds");
-                }
-                break;
-            case Opcode::ARG_GL:
-                if (ins.rd >= chunk.get_gl_size()) {
-                    throw vm::vms_error("global index out of bounds");
-                }
-                break;
-            case Opcode::JMP: {
-                const uint32_t target =
-                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
-                if (target >= bc.get_size()) {
-                    throw vm::vms_error("jump target out of bounds");
-                }
-                break;
-            }
-            case Opcode::JMP_IF_FALSE: {
-                check_reg(ins.rd);
-                const uint32_t target =
-                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
-                if (target >= bc.get_size()) {
-                    throw vm::vms_error("jump target out of bounds");
-                }
-                break;
-            }
-            case Opcode::CALL:
-                check_reg(ins.rd);
-                if (ins.rs1 >= bc.get_size()) {
-                    throw vm::vms_error("call target out of bounds");
-                }
-                break;
-            case Opcode::CALL_DISCARD:
-                if (ins.rs1 >= bc.get_size()) {
-                    throw vm::vms_error("call target out of bounds");
-                }
-                break;
-            case Opcode::PRINT:
-            case Opcode::ARG_CONST:
-            case Opcode::HALT:
-                break;
-            default:
-                throw vm::vms_error("unsupported opcode");
-        }
-    }
+void VM::set_input(std::istream* in) {
+    if (!in) throw vm::vms_error("failed to set input stream: in is nullptr");
+    this->in = in;
 }
 
 void VM::run() {
     fm_stack = {};
     ret_value.reset();
 
-    verify();
+    verifier::BytecodeVerifier::verify_or_throw(chunk);
     crawling();
     if (fm_stack.empty())
         throw vm::vms_error("entry point function 'meow' not found");
@@ -172,12 +88,12 @@ void VM::execute() {
         switch (ins.opcode) {
             case Opcode::MOV:
                 regs[ins.rd] = regs[ins.rs1];
-                log("executing MOV: ", static_cast<int>(ins.rd), " <- ",
-                    static_cast<int>(ins.rs1));
+                log("executing MOV: r", static_cast<int>(ins.rd), " <- r",
+                    static_cast<int>(ins.rs1), " (", regs[ins.rd], ")");
                 break;
             case Opcode::LOAD_CONST:
                 regs[ins.rd] = ins.rs1;
-                log("executing LOAD_CONST: ", static_cast<int>(ins.rd), " <- ",
+                log("executing LOAD_CONST: r", static_cast<int>(ins.rd), " <- ",
                     static_cast<int>(ins.rs1));
                 break;
             case Opcode::LOAD_GL: {
@@ -189,6 +105,9 @@ void VM::execute() {
                 } else {
                     throw vm::vms_error("unsupported global type in LOAD_GL");
                 }
+                log("executing LOAD_GL: r", static_cast<int>(ins.rd),
+                    " <- gl[", static_cast<int>(ins.rs1), "] (", regs[ins.rd],
+                    ")");
                 break;
             }
             case Opcode::STORE_GL: {
@@ -198,61 +117,83 @@ void VM::execute() {
                 } else {
                     chunk.set_gl(ins.rd, static_cast<int>(regs[ins.rs1]));
                 }
+                log("executing STORE_GL: gl[", static_cast<int>(ins.rd),
+                    "] <- r", static_cast<int>(ins.rs1), " (", regs[ins.rs1],
+                    ")");
                 break;
             }
             case Opcode::ADD:
                 regs[ins.rd] = regs[ins.rs1] + regs[ins.rs2];
-                log("executing ADD: ", static_cast<int>(ins.rd), " <- ",
-                    static_cast<int>(ins.rs1), " + ",
-                    static_cast<int>(ins.rs2));
+                log("executing ADD: r", static_cast<int>(ins.rd), " <- r",
+                    static_cast<int>(ins.rs1), " + r",
+                    static_cast<int>(ins.rs2), " (", regs[ins.rd], ")");
                 break;
             case Opcode::SUB:
                 regs[ins.rd] = regs[ins.rs1] - regs[ins.rs2];
-                log("executing SUB: ", static_cast<int>(ins.rd), " <- ",
-                    static_cast<int>(ins.rs1), " - ",
-                    static_cast<int>(ins.rs2));
+                log("executing SUB: r", static_cast<int>(ins.rd), " <- r",
+                    static_cast<int>(ins.rs1), " - r",
+                    static_cast<int>(ins.rs2), " (", regs[ins.rd], ")");
                 break;
             case Opcode::MUL:
                 regs[ins.rd] = regs[ins.rs1] * regs[ins.rs2];
-                log("executing MUL: ", static_cast<int>(ins.rd), " <- ",
-                    static_cast<int>(ins.rs1), " * ",
-                    static_cast<int>(ins.rs2));
+                log("executing MUL: r", static_cast<int>(ins.rd), " <- r",
+                    static_cast<int>(ins.rs1), " * r",
+                    static_cast<int>(ins.rs2), " (", regs[ins.rd], ")");
                 break;
             case Opcode::DIV:
                 if (regs[ins.rs2] == 0) throw vm::vms_error("division by zero");
                 regs[ins.rd] = regs[ins.rs1] / regs[ins.rs2];
-                log("executing DIV: ", static_cast<int>(ins.rd), " <- ",
-                    static_cast<int>(ins.rs1), " / ",
-                    static_cast<int>(ins.rs2));
+                log("executing DIV: r", static_cast<int>(ins.rd), " <- r",
+                    static_cast<int>(ins.rs1), " / r",
+                    static_cast<int>(ins.rs2), " (", regs[ins.rd], ")");
                 break;
             case Opcode::EQ:
                 regs[ins.rd] = (regs[ins.rs1] == regs[ins.rs2]) ? 1 : 0;
+                log("executing EQ: r", static_cast<int>(ins.rd), " <- (",
+                    regs[ins.rs1], " == ", regs[ins.rs2], ") = ", regs[ins.rd]);
                 break;
             case Opcode::NEQ:
                 regs[ins.rd] = (regs[ins.rs1] != regs[ins.rs2]) ? 1 : 0;
+                log("executing NEQ: r", static_cast<int>(ins.rd), " <- (",
+                    regs[ins.rs1], " != ", regs[ins.rs2], ") = ", regs[ins.rd]);
                 break;
             case Opcode::LT:
                 regs[ins.rd] = (regs[ins.rs1] < regs[ins.rs2]) ? 1 : 0;
+                log("executing LT: r", static_cast<int>(ins.rd), " <- (",
+                    regs[ins.rs1], " < ", regs[ins.rs2], ") = ", regs[ins.rd]);
                 break;
             case Opcode::GT:
                 regs[ins.rd] = (regs[ins.rs1] > regs[ins.rs2]) ? 1 : 0;
+                log("executing GT: r", static_cast<int>(ins.rd), " <- (",
+                    regs[ins.rs1], " > ", regs[ins.rs2], ") = ", regs[ins.rd]);
                 break;
             case Opcode::LE:
                 regs[ins.rd] = (regs[ins.rs1] <= regs[ins.rs2]) ? 1 : 0;
+                log("executing LE: r", static_cast<int>(ins.rd), " <- (",
+                    regs[ins.rs1], " <= ", regs[ins.rs2], ") = ", regs[ins.rd]);
                 break;
             case Opcode::GE:
                 regs[ins.rd] = (regs[ins.rs1] >= regs[ins.rs2]) ? 1 : 0;
+                log("executing GE: r", static_cast<int>(ins.rd), " <- (",
+                    regs[ins.rs1], " >= ", regs[ins.rs2], ") = ", regs[ins.rd]);
                 break;
             case Opcode::AND:
                 regs[ins.rd] = (regs[ins.rs1] && regs[ins.rs2]) ? 1 : 0;
+                log("executing AND: r", static_cast<int>(ins.rd), " <- ",
+                    regs[ins.rd]);
                 break;
             case Opcode::OR:
                 regs[ins.rd] = (regs[ins.rs1] || regs[ins.rs2]) ? 1 : 0;
+                log("executing OR: r", static_cast<int>(ins.rd), " <- ",
+                    regs[ins.rd]);
                 break;
             case Opcode::ARG:
                 if (last_arg >= REG_AMOUNT)
                     throw vm::vms_error("too many function arguments");
                 temp_args[last_arg++] = regs[ins.rd];
+                log("executing ARG: arg[", static_cast<int>(last_arg - 1),
+                    "] <- r", static_cast<int>(ins.rd), " (", regs[ins.rd],
+                    ")");
                 break;
             case Opcode::ARG_GL: {
                 if (last_arg >= REG_AMOUNT)
@@ -265,26 +206,36 @@ void VM::execute() {
                 } else {
                     throw vm::vms_error("unsupported global type in ARG_GL");
                 }
+                log("executing ARG_GL: arg[", static_cast<int>(last_arg - 1),
+                    "] <- gl[", static_cast<int>(ins.rd), "] (",
+                    temp_args[last_arg - 1], ")");
                 break;
             }
             case Opcode::ARG_CONST:
                 if (last_arg >= REG_AMOUNT)
                     throw vm::vms_error("too many function arguments");
                 temp_args[last_arg++] = ins.rd;
+                log("executing ARG_CONST: arg[", static_cast<int>(last_arg - 1),
+                    "] <- ", static_cast<int>(ins.rd));
                 break;
             case Opcode::JMP: {
                 const uint32_t target =
                     (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
+                log("executing JMP: pc -> ", target);
                 fm.cur_ins = target;
                 continue;
             }
             case Opcode::JMP_IF_FALSE: {
+                const uint32_t target =
+                    (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
                 if (regs[ins.rd] == 0) {
-                    const uint32_t target =
-                        (static_cast<uint32_t>(ins.rs1) << 8) | ins.rs2;
+                    log("executing JMP_IF_FALSE (taken): r",
+                        static_cast<int>(ins.rd), " == 0 -> pc ", target);
                     fm.cur_ins = target;
                     continue;
                 }
+                log("executing JMP_IF_FALSE (not taken): r",
+                    static_cast<int>(ins.rd), " == ", regs[ins.rd]);
                 break;
             }
             case Opcode::CALL_DISCARD:
@@ -298,7 +249,8 @@ void VM::execute() {
                 last_arg = 0;
 
                 fm_stack.push(std::move(fm_func));
-                log(is_discard ? "executing CALL_DISCARD" : "executing CALL");
+                log(is_discard ? "executing CALL_DISCARD" : "executing CALL",
+                    " -> pc ", static_cast<int>(ins.rs1));
                 execute();
                 break;
             }
@@ -311,6 +263,16 @@ void VM::execute() {
                 temp_args.fill(0);
                 last_arg = 0;
                 break;
+            case Opcode::INPUT: {
+                int32_t value = 0;
+                if (!(*in >> value)) {
+                    throw vm::vms_error("failed to read integer input");
+                }
+                regs[ins.rd] = value;
+                log("executing INPUT: r", static_cast<int>(ins.rd), " <- ",
+                    value);
+                break;
+            }
             case Opcode::RET: {
                 const int32_t ret_val = regs[ins.rd];
                 const uint8_t dest_reg = fm.ret_reg;
@@ -319,7 +281,7 @@ void VM::execute() {
                 if (fm_stack.size() == 1) {
                     ret_value = static_cast<int>(ret_val);
                     fm_stack.pop();
-                    log("executing MAIN RET");
+                    log("executing MAIN RET (", ret_val, ")");
                     return;
                 }
 
@@ -328,25 +290,34 @@ void VM::execute() {
                     auto& dest = fm_stack.top();
                     dest.regs[dest_reg] = ret_val;
                 }
-                log("-> end func, executing RET");
+                log("-> end func, executing RET (", ret_val, ")");
                 return;
             }
             case Opcode::HALT:
+                log("executing HALT");
                 if (fm_stack.size() == 1 && !ret_value.has_value()) {
                     throw vm::vms_error("program halted without return");
                 }
                 return;
             case Opcode::BIT_AND:
                 regs[ins.rd] = regs[ins.rs1] & regs[ins.rs2];
+                log("executing BIT_AND: r", static_cast<int>(ins.rd), " <- ",
+                    regs[ins.rd]);
                 break;
             case Opcode::BIT_OR:
                 regs[ins.rd] = regs[ins.rs1] | regs[ins.rs2];
+                log("executing BIT_OR: r", static_cast<int>(ins.rd), " <- ",
+                    regs[ins.rd]);
                 break;
             case Opcode::BIT_XOR:
                 regs[ins.rd] = regs[ins.rs1] ^ regs[ins.rs2];
+                log("executing BIT_XOR: r", static_cast<int>(ins.rd), " <- ",
+                    regs[ins.rd]);
                 break;
             case Opcode::BIT_NOT:
                 regs[ins.rd] = ~regs[ins.rs1];
+                log("executing BIT_NOT: r", static_cast<int>(ins.rd), " <- ",
+                    regs[ins.rd]);
                 break;
             default:
                 throw vm::vms_error("unsupported opcode");

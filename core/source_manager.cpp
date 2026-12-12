@@ -14,7 +14,7 @@ const std::vector<Token>& SourceManager::get_src() const noexcept {
 
 const Token& SourceManager::get(uint32_t idx) const { return tokens.at(idx); }
 
-const uint32_t SourceManager::size() const noexcept { return tokens.size(); }
+uint32_t SourceManager::size() const noexcept { return tokens.size(); }
 
 uint32_t SourceManager::push(Token token) {
     const uint32_t idx = static_cast<uint32_t>(tokens.size());

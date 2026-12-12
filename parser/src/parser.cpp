@@ -129,7 +129,7 @@ std::unique_ptr<AST::FunctionDecl> Parser::parse_func(uint32_t& idx) {
     std::unique_ptr<AST::FunctionDecl> func =
         std::make_unique<AST::FunctionDecl>();
 
-    // function parsing pipeline lol (kms)
+    // function parsing pipeline
     try {
         parse_func_def(idx, *func);
         parse_func_params(idx, func->kids);
@@ -387,7 +387,7 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
     auto        at_type = at.get_type();
 
     if (at_type != TokenType::SYMBOL_ASSIGN)
-        throw vm::syntax_error("expected assign symbol bro", at.get_pos().row,
+        throw vm::syntax_error("expected '=' in assignment", at.get_pos().row,
                                at.get_pos().column);
     idx++;
 
@@ -410,7 +410,7 @@ void Parser::parse_func_assign(uint32_t& idx, AST::CompoundStmt& cstmt) {
 std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
                                                uint8_t   priority) {
     check_eof(idx);
-    std::unique_ptr<AST::Node> fuck = nullptr;
+    std::unique_ptr<AST::Node> lhs = nullptr;
 
     const auto& token = source_manager.get(idx);
     auto        type = token.get_type();
@@ -430,7 +430,7 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
                                        lp.get_pos().row, lp.get_pos().column);
             }
             parse_func_args(idx, *temp);
-            fuck = std::move(temp);
+            lhs = std::move(temp);
         } else if (check_func_decl(idx)) {
             auto t_idx = idx;
             idx += 2;
@@ -439,17 +439,17 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
             temp->ref_idx = t_idx;
 
             parse_func_args(idx, *temp);
-            fuck = std::move(temp);
+            lhs = std::move(temp);
         } else {
-            fuck = std::make_unique<AST::RefVarDecl>();
-            fuck->ref_idx = idx++;
+            lhs = std::make_unique<AST::RefVarDecl>();
+            lhs->ref_idx = idx++;
         }
     } else if (type == TokenType::NUMBER) {
-        fuck = std::make_unique<AST::IntLiteralDecl>();
-        fuck->ref_idx = idx++;
+        lhs = std::make_unique<AST::IntLiteralDecl>();
+        lhs->ref_idx = idx++;
     } else if (type == TokenType::CHAR_LITERAL) {
-        fuck = std::make_unique<AST::CharLiteralDecl>();
-        fuck->ref_idx = idx++;
+        lhs = std::make_unique<AST::CharLiteralDecl>();
+        lhs->ref_idx = idx++;
     } else if (type == TokenType::OPERATOR &&
                (token.get_lexeme() == "-" || token.get_lexeme() == "+" ||
                 token.get_lexeme() == "!" || token.get_lexeme() == "~")) {
@@ -459,7 +459,7 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
         auto              unary = std::make_unique<AST::UnaryOperation>();
         unary->ref_idx = op_idx;
         unary->kids.push_back(std::move(operand));
-        fuck = std::move(unary);
+        lhs = std::move(unary);
     } else
         throw vm::syntax_error("pratt expected variable or identifier",
                                token.get_pos().row, token.get_pos().column);
@@ -478,13 +478,13 @@ std::unique_ptr<AST::Node> Parser::pratt_parse(uint32_t& idx,
         std::unique_ptr<AST::BinaryOperation> op =
             std::make_unique<AST::BinaryOperation>();
         op->ref_idx = op_idx;
-        op->kids.push_back(std::move(fuck));
+        op->kids.push_back(std::move(lhs));
         op->kids.push_back(std::move(rhs));
 
-        fuck = std::move(op);
+        lhs = std::move(op);
     }
 
-    return fuck;
+    return lhs;
 }
 
 void Parser::parse_if(uint32_t& idx, AST::CompoundStmt& cstmt) {
