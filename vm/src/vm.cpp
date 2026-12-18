@@ -105,9 +105,8 @@ void VM::execute() {
                 } else {
                     throw vm::vms_error("unsupported global type in LOAD_GL");
                 }
-                log("executing LOAD_GL: r", static_cast<int>(ins.rd),
-                    " <- gl[", static_cast<int>(ins.rs1), "] (", regs[ins.rd],
-                    ")");
+                log("executing LOAD_GL: r", static_cast<int>(ins.rd), " <- gl[",
+                    static_cast<int>(ins.rs1), "] (", regs[ins.rd], ")");
                 break;
             }
             case Opcode::STORE_GL: {

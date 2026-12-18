@@ -57,6 +57,9 @@ class VM {
     void crawling();
     void execute();  // returning return instruction idx
     void out_exit_code();
+
+    int handle_input();
+
     template <typename... targs>
     void log(const targs&... args) noexcept {
         if (out) {
