@@ -4,6 +4,7 @@ enum class TokenType {
     KEYWORD,
     KEYWORD_TYPE,
     KEYWORD_RET,
+    KEYWORD_CONST,
     KEYWORD_MURRSPACE,
     IDENTIFIER,
     OPERATOR,

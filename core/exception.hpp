@@ -57,6 +57,18 @@ class byte_code_error : public vm_error {
 class vms_error : public vm_error {
    public:
     vms_error(const char* message);
+    explicit vms_error(std::string message);
+};
+
+class verification_error : public vms_error {
+   public:
+    explicit verification_error(std::string message);
+};
+
+class asm_error : public vm_error {
+   public:
+    explicit asm_error(std::string message);
+    asm_error(std::string message, size_t line);
 };
 
 }  // namespace vm

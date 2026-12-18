@@ -24,6 +24,7 @@ class SymbolTable {
     const T& get(const std::string& name) const {
         auto it = src.find(name);
         if (it == src.end()) {
+            std::cout << name << std::endl;
             throw vm::semantic_error("failed to get unknown name of var");
         }
 
@@ -33,16 +34,19 @@ class SymbolTable {
     T& get_raw(const std::string& name) {
         auto it = src.find(name);
         if (it == src.end()) {
+            std::cout << "raw: " << name << std::endl;
             throw vm::semantic_error("faled to get unknown name of var");
         }
 
         return it->second;
     }
-    
+
     T& get(const std::string& name) {
         auto it = src.find(name);
-        if (it == src.end())
+        if (it == src.end()) {
+            std::cout << "non const: " << name << std::endl;
             throw vm::semantic_error("failed to get unknown name of var");
+        }
         return it->second;
     }
 
@@ -63,10 +67,12 @@ enum Group { VARIABLE, FUNCTION };
 
 struct Var {
     Var() = default;
-    Var(Type type, Group group) : type(type), group(group) {}
+    Var(Type type, Group group, bool is_const = false)
+        : type(type), group(group), is_const(is_const) {}
     Type  type;   // type of variable
     Group group;  // just indentifier of the class, instead of static_cast or
                   // typeid
+    bool  is_const = false;
 };
 
 struct Func : public Var {

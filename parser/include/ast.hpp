@@ -101,8 +101,8 @@ struct AssignStmt : public Node {
 struct VariableDecl : public Node {
     VariableDecl();
 
-    uint32_t ref_type;  // identical shithole like the ref_idx, but this thing
-                        // is a reference to the token with this variable type
+    uint32_t ref_type;  // index of the variable type token in SourceManager
+    bool     is_const;
 };
 
 // just a reference to the another variable

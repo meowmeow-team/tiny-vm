@@ -4,8 +4,10 @@
 
 // local/global states only obviously lol
 struct SymHandler {
-    void push_vr(const std::string& name, const std::string& type) {
-        vrs.push(name, {convert_type(type), semantic::Group::VARIABLE});
+    void push_vr(const std::string& name, const std::string& type,
+                 bool is_const = false) {
+        vrs.push(name,
+                 {convert_type(type), semantic::Group::VARIABLE, is_const});
     }
 
     void push_fn(const std::string& name, const std::string& type) {
@@ -24,6 +26,13 @@ struct SymHandler {
         auto& ms = mss.get_raw(ms_name);
         ms.src.push(fn_name,
                     {convert_type(type), semantic::Group::FUNCTION, {}});
+    }
+
+    void push_par_ms(const std::string& ms_name, const std::string& fn_name,
+                     const std::string& type) {
+        auto& ms = mss.get_raw(ms_name);
+        auto& func = ms.src.get(fn_name);
+        func.pars.push_back(convert_type(type));
     }
 
     SymbolTable<semantic::Var>       vrs;

@@ -98,10 +98,14 @@ TEST_CASE("CodeGen: Opcode string conversion and invalid opcode handling",
         {Opcode::MOV, "MOV"},
         {Opcode::LOAD, "LOAD"},
         {Opcode::LOAD_CONST, "LOAD_CONST"},
+        {Opcode::LOAD_GL, "LOAD_GL"},
+        {Opcode::STORE_GL, "STORE_GL"},
         {Opcode::JMP, "JMP"},
+        {Opcode::JMP_IF_FALSE, "JMP_IF_FALSE"},
         {Opcode::CALL, "CALL"},
         {Opcode::RET, "RET"},
         {Opcode::PRINT, "PRINT"},
+        {Opcode::INPUT, "INPUT"},
         {Opcode::HALT, "HALT"},
         {Opcode::ARG, "ARG"},
         {Opcode::ARG_GL, "ARG_GL"},
@@ -418,9 +422,9 @@ TEST_CASE("CodeGen: error handling and manual AST edge cases",
         REQUIRE_THROWS_AS(codegen.gen(&unit), vm::codegen_error);
     }
 
-    SECTION("Unsupported AST node (IfStmt) throws codegen_error") {
+    SECTION("Unsupported AST node (BASE) throws codegen_error") {
         AST::UnitDecl unit;
-        unit.kids.push_back(std::make_unique<AST::IfStmt>());
+        unit.kids.push_back(std::make_unique<AST::Node>(AST::BASE));
         REQUIRE_THROWS_AS(codegen.gen(&unit), vm::codegen_error);
     }
 

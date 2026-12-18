@@ -2,7 +2,9 @@
 
 #include <cstdint>
 #include <istream>
+#include <optional>
 #include <string>
+#include <string_view>
 
 enum class Opcode : uint8_t {
     // math
@@ -21,19 +23,23 @@ enum class Opcode : uint8_t {
     AND,  // &&
     OR,   // ||
     // memory
-    MOV,         // hueta 1 (copy from one reg to another)
-    LOAD,        // hueta 2 (idk why, maybe for future heap objects)
-    LOAD_CONST,  // hueta 3 (i guess for const variables like literals)
+    MOV,         // copy value from one register to another
+    LOAD,        // reserved for future heap/memory load
+    LOAD_CONST,  // load 8-bit immediate constant into register
+    LOAD_GL,     // load global variable into register
+    STORE_GL,    // store register into global variable
     ARG,         // for function calls (local)
     ARG_GL,      // for function calls (global obviously)
     ARG_CONST,   // for func calls (const values)
     // transitions
     JMP,
+    JMP_IF_FALSE,
     // other
     CALL,          // with any assign operation to result of func
     CALL_DISCARD,  // without any assign operation to result of func
     RET,
     PRINT,
+    INPUT,
     HALT,
     // bitwise
     BIT_AND,  // &
@@ -44,6 +50,7 @@ enum class Opcode : uint8_t {
 
 namespace opcode {
 
-std::string opcode_to_str(Opcode opcode);
+std::string           opcode_to_str(Opcode opcode);
+std::optional<Opcode> str_to_opcode(std::string_view name) noexcept;
 
 }

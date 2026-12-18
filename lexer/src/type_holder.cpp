@@ -40,6 +40,7 @@ const std::unordered_map<std::string_view, TokenType> TypeHolder::keywords = {
     {"float", TokenType::KEYWORD_TYPE},
     {"double", TokenType::KEYWORD_TYPE},
     {"return", TokenType::KEYWORD_RET},
+    {"const", TokenType::KEYWORD_CONST},
     {"murrspace", TokenType::KEYWORD_MURRSPACE}};
 
 const std::unordered_map<char, TokenType> TypeHolder::symbols = {
@@ -54,7 +55,7 @@ const std::unordered_map<char, TokenType> TypeHolder::symbols = {
     {'/', TokenType::OPERATOR},         {'!', TokenType::OPERATOR},
     {'<', TokenType::OPERATOR},         {'>', TokenType::OPERATOR},
     {'&', TokenType::OPERATOR},         {'|', TokenType::OPERATOR},
-    {'!', TokenType::OPERATOR},         {'~', TokenType::OPERATOR},
+    {'~', TokenType::OPERATOR},
     {'^', TokenType::OPERATOR}};
 
 TokenType TypeHolder::is_keyword(std::string_view word) noexcept {
@@ -75,4 +76,21 @@ TokenType TypeHolder::is_symbol(char c) noexcept {
     if (it == symbols.end()) return TokenType::UNKNOWN;
 
     return it->second;
+}
+
+TokenType TypeHolder::find(std::string_view word) noexcept {
+    if (word.empty()) return TokenType::UNKNOWN;
+    if (word.size() == 1) {
+        const TokenType sym = is_symbol(word[0]);
+        if (sym != TokenType::UNKNOWN) return sym;
+    }
+    if (word == "==" || word == "!=" || word == "<=" || word == ">=" ||
+        word == "&&" || word == "||") {
+        return TokenType::OPERATOR;
+    }
+    return is_keyword(word);
+}
+
+TokenType TypeHolder::find(char c) noexcept {
+    return find(std::string_view(&c, 1));
 }

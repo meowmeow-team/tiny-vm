@@ -1,5 +1,6 @@
 #pragma once
 
+#include <istream>
 #include <sstream>
 #include <stack>
 
@@ -16,15 +17,17 @@ class VM {
     void load(Chunk chunk);
     void enable_logging(std::ostream* out);
     void disable_logging() noexcept;
+    void set_input(std::istream* in);
 
     void run();  // executing chunk
 
    private:
     std::ostream* out;
+    std::istream* in;
 
     Chunk chunk;
 
-    size_t            func_nesting;  // 0 -> global shit
+    size_t            func_nesting;  // 0 -> global scope
                                      // 1 -> main
                                      // 2...inf -> another funcs
     std::stack<Frame> fm_stack;
@@ -54,7 +57,9 @@ class VM {
     void crawling();
     void execute();  // returning return instruction idx
     void out_exit_code();
-    void verify() const;
+
+    int handle_input();
+
     template <typename... targs>
     void log(const targs&... args) noexcept {
         if (out) {

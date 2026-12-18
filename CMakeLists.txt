@@ -12,10 +12,10 @@ if(COMPILER_CACHE)
 endif()
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    include(CheckCXXCompilerFlag)
+    include(CheckLinkerFlag)
     foreach(linker IN ITEMS mold lld)
-        check_cxx_compiler_flag("-fuse-ld=${linker}" HAVE_LINKER_${linker})
-        if(HAVE_LINKER_${linker})
+        check_linker_flag(CXX "-fuse-ld=${linker}" HAVE_LINKER_FLAG_${linker})
+        if(HAVE_LINKER_FLAG_${linker})
             add_link_options("-fuse-ld=${linker}")
             break()
         endif()
@@ -42,6 +42,8 @@ add_subdirectory(parser)
 add_subdirectory(semantic_analysis)
 add_subdirectory(optimizer)
 add_subdirectory(codegen)
+add_subdirectory(asm)
+add_subdirectory(verifier)
 add_subdirectory(vm)
 
 set(COMMON_PCH
@@ -55,19 +57,21 @@ set(COMMON_PCH
     <unordered_map>
     <vector>
 )
-foreach(target IN ITEMS core lexer parser semantic_analysis optimizer codegen-module virtual-machine)
+foreach(target IN ITEMS core lexer parser semantic_analysis optimizer codegen-module assembler verifier virtual-machine)
     target_precompile_headers(${target} PRIVATE ${COMMON_PCH})
 endforeach()
 
 add_executable(tiny-vm core/main.cpp)
 target_link_libraries(tiny-vm PRIVATE
-    core
     lexer
     parser
     semantic_analysis
     optimizer
-    codegen-module
     virtual-machine
+    verifier
+    assembler
+    codegen-module
+    core
 )
 
 
