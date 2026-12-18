@@ -344,3 +344,9 @@ void VM::out_exit_code() {
 
     log("program ended with exit code: ", val);
 }
+
+int VM::handle_input() {
+    int res;
+    std::cin >> res;
+    return res;
+}
