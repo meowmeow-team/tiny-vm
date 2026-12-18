@@ -126,7 +126,11 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
         }
     }
 
-    chunk.byte_code.push_func(fname);
+    uint8_t param_count = 0;
+    for (const auto& child : func->kids) {
+        if (child && child->type == AST::PARAM_DECL) ++param_count;
+    }
+    chunk.byte_code.push_func(fname, param_count);
 
     bool ends_with_return = false;
     for (const auto& child : func->kids) {
@@ -141,13 +145,39 @@ void CodeGen::gen_func(AST::FunctionDecl* func) {
     }
 
     if (!ends_with_return) {
-        chunk.byte_code.push_ins(Opcode::RET);
+        // rs1 = 1 marks implicit fallback RET (e.g. void or skipped branch)
+        chunk.byte_code.push_ins(Opcode::RET, 0, 1);
     }
 
     cur_is_func = false;
 }
 
 void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
+    // Special-case meow$putc(var): writes input directly into var (local/global)
+    if (decl->has_namespace &&
+        source_manager.get(decl->ref_ns).get_lexeme() == msl::msl_name &&
+        source_manager.get(decl->ref_idx).get_lexeme() == "putc") {
+        if (decl->kids.size() != 1 || !decl->kids[0]) {
+            throw vm::codegen_error("meow$putc expects exactly 1 argument");
+        }
+        const auto& var_name =
+            source_manager.get(decl->kids[0]->ref_idx).get_lexeme();
+        const VarMeta meta = find_var_meta(var_name);
+        if (meta.get_loc() == VarMeta::GLOBAL) {
+            const uint8_t tmp = claim_reg();
+            chunk.byte_code.push_ins(Opcode::INPUT, tmp);
+            chunk.byte_code.push_ins(Opcode::STORE_GL, meta.get_idx(), tmp);
+            release_reg(tmp);
+        } else {
+            chunk.byte_code.push_ins(Opcode::INPUT, meta.get_idx());
+            consume_var(var_name);
+        }
+        if (!dest_reg && loop_depth == 0) {
+            flush_dead_vars();
+        }
+        return;
+    }
+
     struct PreparedArg {
         Opcode  opcode;
         uint8_t operand;
@@ -203,7 +233,7 @@ void CodeGen::gen_func_call(AST::FuncCallDecl* decl, uint8_t* dest_reg) {
     if (decl->has_namespace) {
         const auto& ms = source_manager.get(decl->ref_ns);
         if (ms.get_lexeme() == msl::msl_name) {
-            gen_msl_func(name);
+            gen_msl_func(name, dest_reg);
             for (uint8_t r : tmp_regs) {
                 release_reg(r);
             }
@@ -661,14 +691,20 @@ VarMeta CodeGen::find_var_meta(const std::string& name) {
     return VarMeta(VarMeta::LOCAL, type->second, it->second);
 }
 
-void CodeGen::gen_msl_func(const std::string& name) {
+void CodeGen::gen_msl_func(const std::string& name, uint8_t* dest_reg) {
     auto opcode = msl::get_opcode(name);
     switch (opcode) {
         case Opcode::PRINT:
             chunk.byte_code.push_ins(opcode);
             break;
-        case Opcode::PUTC:
-            chunk.byte_code.push_ins(opcode);
+        case Opcode::INPUT:
+            if (dest_reg) {
+                chunk.byte_code.push_ins(Opcode::INPUT, *dest_reg);
+            } else {
+                const uint8_t tmp = claim_reg();
+                chunk.byte_code.push_ins(Opcode::INPUT, tmp);
+                release_reg(tmp);
+            }
             break;
         default:
             throw vm::codegen_error("unknown msl func");

@@ -331,6 +331,22 @@ semantic::Type Analyzer::process_func_call(AST::FuncCallDecl* decl,
             "failed to process func call: wrong amount of args");
     }
 
+    if (decl->has_namespace &&
+        source_manager.get(decl->ref_ns).get_lexeme() == msl::msl_name &&
+        name.get_lexeme() == "putc") {
+        AST::Node* target = decl->kids[0].get();
+        if (!target || (target->type != AST::REF_VAR_DECL &&
+                        target->type != AST::ARG_DECL)) {
+            throw vm::semantic_error(
+                "meow$putc requires a mutable variable as its argument");
+        }
+        const auto& var_tok = source_manager.get(target->ref_idx);
+        if (is_ref_const(var_tok, lc_sym)) {
+            throw vm::semantic_error(
+                "meow$putc cannot overwrite a const variable");
+        }
+    }
+
     for (size_t i = 0; i < func.pars.size(); ++i) {
         auto arg = decl->kids[i].get();
         if (!arg) continue;
@@ -436,7 +452,7 @@ void Analyzer::save_murrspace_funcs(AST::MurrspaceDecl* decl) {
     }
 }
 
-const semantic::Type Analyzer::find_ref_meta(const Token& name,
+semantic::Type Analyzer::find_ref_meta(const Token& name,
                                              SymHandler&  sym) const {
     if (sym.vrs.contains(name.get_lexeme()))
         return sym.vrs.get(name.get_lexeme()).type;

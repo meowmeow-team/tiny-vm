@@ -29,4 +29,16 @@ byte_code_error::byte_code_error(const char* message) : vm_error(message) {}
 
 vms_error::vms_error(const char* message) : vm_error(message) {}
 
+vms_error::vms_error(std::string message) : vm_error(std::move(message)) {}
+
+verification_error::verification_error(std::string message)
+    : vms_error("Verification error: " + std::move(message)) {}
+
+asm_error::asm_error(std::string message)
+    : vm_error("Assembler error: " + std::move(message)) {}
+
+asm_error::asm_error(std::string message, size_t line)
+    : vm_error("Assembler error (line " + std::to_string(line) +
+               "): " + std::move(message)) {}
+
 }  // namespace vm

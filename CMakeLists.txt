@@ -42,6 +42,8 @@ add_subdirectory(parser)
 add_subdirectory(semantic_analysis)
 add_subdirectory(optimizer)
 add_subdirectory(codegen)
+add_subdirectory(asm)
+add_subdirectory(verifier)
 add_subdirectory(vm)
 
 set(COMMON_PCH
@@ -55,7 +57,7 @@ set(COMMON_PCH
     <unordered_map>
     <vector>
 )
-foreach(target IN ITEMS core lexer parser semantic_analysis optimizer codegen-module virtual-machine)
+foreach(target IN ITEMS core lexer parser semantic_analysis optimizer codegen-module assembler verifier virtual-machine)
     target_precompile_headers(${target} PRIVATE ${COMMON_PCH})
 endforeach()
 
@@ -65,8 +67,10 @@ target_link_libraries(tiny-vm PRIVATE
     parser
     semantic_analysis
     optimizer
-    codegen-module
     virtual-machine
+    verifier
+    assembler
+    codegen-module
     core
 )
 

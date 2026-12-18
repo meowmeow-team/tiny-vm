@@ -11,5 +11,5 @@ struct Frame {
 
     std::array<int32_t, REG_AMOUNT> regs;  // just regs
 
-    bool is_discard;  // returning value is a real value or a fucking garbage
+    bool is_discard;  // true if return value should be discarded (CALL_DISCARD)
 };

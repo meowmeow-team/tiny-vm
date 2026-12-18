@@ -84,7 +84,7 @@ class CodeGen {
     static Opcode op_to_opcode(std::string_view op);
 
    private:
-    void     gen_msl_func(const std::string& name);
+    void     gen_msl_func(const std::string& name, uint8_t* dest_reg);
     std::any eval_global_init(AST::Node* node, const std::string& type_lex);
     int32_t  eval_global_int(AST::Node* node);
 
